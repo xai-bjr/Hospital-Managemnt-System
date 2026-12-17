@@ -1,37 +1,142 @@
 from django import forms
-from .models import Patient
+from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.utils import timezone
+
+from .models import Appointment, Bed, Department, Doctor, Patient, Ward
 
 
 class PatientForm(forms.ModelForm):
     class Meta:
         model = Patient
         fields = (
-            'first_name',
-            'last_name',
-            'date_of_birth',
-            'gender',
-            'blood_group',
-            'contact_number',
-            'emergency_contact',
-            'address',
-            'insurance_provider',
-            'insurance_policy_number',
-            'allergies',
-            'assigned_bed',
-            'scan_file_3d',
+            "first_name", "last_name", "date_of_birth", "gender", "blood_group",
+            "contact_number", "emergency_contact", "address", "insurance_provider",
+            "insurance_policy_number", "allergies", "assigned_bed",
         )
         widgets = {
-            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
-            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
-            'date_of_birth': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'gender': forms.Select(attrs={'class': 'form-select'}),
-            'blood_group': forms.TextInput(attrs={'class': 'form-control'}),
-            'contact_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'emergency_contact': forms.TextInput(attrs={'class': 'form-control'}),
-            'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
-            'insurance_provider': forms.TextInput(attrs={'class': 'form-control'}),
-            'insurance_policy_number': forms.TextInput(attrs={'class': 'form-control'}),
-            'allergies': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
-            'assigned_bed': forms.Select(attrs={'class': 'form-select'}),
-            'scan_file_3d': forms.ClearableFileInput(attrs={'class': 'form-control'}),
+            "first_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "given-name"}),
+            "last_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "family-name"}),
+            "date_of_birth": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "gender": forms.Select(attrs={"class": "form-select"}),
+            "blood_group": forms.TextInput(attrs={"class": "form-control"}),
+            "contact_number": forms.TextInput(attrs={"class": "form-control", "autocomplete": "tel"}),
+            "emergency_contact": forms.TextInput(attrs={"class": "form-control"}),
+            "address": forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+            "insurance_provider": forms.TextInput(attrs={"class": "form-control"}),
+            "insurance_policy_number": forms.TextInput(attrs={"class": "form-control"}),
+            "allergies": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+            "assigned_bed": forms.Select(attrs={"class": "form-select"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        available_beds = Bed.objects.filter(is_occupied=False)
+        if self.instance and self.instance.pk and self.instance.assigned_bed_id:
+            available_beds = Bed.objects.filter(
+                Q(is_occupied=False) | Q(pk=self.instance.assigned_bed_id)
+            )
+        self.fields["assigned_bed"].queryset = available_beds.select_related("ward")
+        self.fields["assigned_bed"].required = False
+
+    def clean_date_of_birth(self):
+        date_of_birth = self.cleaned_data.get("date_of_birth")
+        if date_of_birth and date_of_birth > timezone.localdate():
+            raise ValidationError("Date of birth cannot be in the future.")
+        return date_of_birth
+
+    def clean(self):
+        cleaned = super().clean()
+        first_name = cleaned.get("first_name")
+        last_name = cleaned.get("last_name")
+        date_of_birth = cleaned.get("date_of_birth")
+        contact_number = cleaned.get("contact_number")
+        if first_name and last_name and date_of_birth and contact_number:
+            duplicates = Patient.objects.filter(
+                first_name__iexact=first_name.strip(),
+                last_name__iexact=last_name.strip(),
+                date_of_birth=date_of_birth,
+                contact_number=contact_number.strip(),
+            )
+            if self.instance and self.instance.pk:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                self.add_error(
+                    "contact_number",
+                    "A patient with this name, date of birth, and contact number already exists. Review the existing record before registering another.",
+                )
+        return cleaned
+
+
+class AppointmentForm(forms.ModelForm):
+    appointment_date = forms.DateTimeField(
+        input_formats=("%Y-%m-%dT%H:%M",),
+        widget=forms.DateTimeInput(
+            attrs={"class": "form-control", "type": "datetime-local"},
+            format="%Y-%m-%dT%H:%M",
+        ),
+    )
+
+    class Meta:
+        model = Appointment
+        fields = ("patient", "doctor", "appointment_date", "status", "reason")
+        widgets = {
+            "patient": forms.Select(attrs={"class": "form-select"}),
+            "doctor": forms.Select(attrs={"class": "form-select"}),
+            "status": forms.Select(attrs={"class": "form-select"}),
+            "reason": forms.TextInput(attrs={"class": "form-control"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        patients = Patient.objects.filter(is_active=True)
+        if self.instance and self.instance.pk and self.instance.patient_id:
+            patients = Patient.objects.filter(
+                Q(is_active=True) | Q(pk=self.instance.patient_id)
+            )
+        self.fields["patient"].queryset = patients.order_by("last_name", "first_name")
+
+        doctors = Doctor.objects.filter(is_available=True)
+        if self.instance and self.instance.pk and self.instance.doctor_id:
+            doctors = Doctor.objects.filter(
+                Q(is_available=True) | Q(pk=self.instance.doctor_id)
+            )
+        self.fields["doctor"].queryset = doctors.order_by("last_name", "first_name")
+
+    def clean(self):
+        cleaned = super().clean()
+        doctor = cleaned.get("doctor")
+        appointment_date = cleaned.get("appointment_date")
+        status = cleaned.get("status")
+        if doctor and appointment_date and status == Appointment.Status.SCHEDULED:
+            conflicts = Appointment.objects.filter(
+                doctor=doctor,
+                appointment_date=appointment_date,
+                status=Appointment.Status.SCHEDULED,
+            )
+            if self.instance and self.instance.pk:
+                conflicts = conflicts.exclude(pk=self.instance.pk)
+            if conflicts.exists():
+                self.add_error(
+                    "appointment_date",
+                    "This doctor already has a scheduled appointment at that time.",
+                )
+        return cleaned
+
+
+class DepartmentForm(forms.ModelForm):
+    class Meta:
+        model = Department
+        fields = ("name", "head_doctor", "description")
+
+
+class WardForm(forms.ModelForm):
+    class Meta:
+        model = Ward
+        fields = ("name", "ward_type", "capacity")
+
+
+class BedForm(forms.ModelForm):
+    class Meta:
+        model = Bed
+        fields = ("ward", "bed_number")

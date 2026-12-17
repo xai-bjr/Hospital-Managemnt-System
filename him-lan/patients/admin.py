@@ -1,29 +1,148 @@
-from django.contrib import admin
-from .models import Department, Ward, Bed, Doctor, Patient, VitalSign, Appointment, Invoice, InvoiceItem
+from django.contrib import admin, messages
+
+from .models import (
+    Appointment, AuditEvent, Bed, Department, Doctor, Invoice, InvoiceItem,
+    Patient, VitalSign, Ward,
+)
+
+
+@admin.action(description="Deactivate selected patients and release their beds")
+def deactivate_patients(modeladmin, request, queryset):
+    count = 0
+    for patient in queryset.filter(is_active=True).iterator():
+        patient.is_active = False
+        patient.assigned_bed = None
+        patient.save(update_fields=("is_active", "assigned_bed"))
+        count += 1
+    modeladmin.message_user(
+        request,
+        f"{count} patient record(s) deactivated; historical records were retained.",
+        messages.SUCCESS,
+    )
+
 
 class InvoiceItemInline(admin.TabularInline):
     model = InvoiceItem
-    extra = 1
+    extra = 0
+    can_delete = False
 
-class InvoiceAdmin(admin.ModelAdmin):
-    list_display = ('id', 'patient', 'date_issued', 'total_amount', 'is_paid', 'payment_method')
-    list_filter = ('is_paid', 'payment_method')
-    inlines = [InvoiceItemInline]
 
-class PatientAdmin(admin.ModelAdmin):
-    list_display = ('first_name', 'last_name', 'gender', 'assigned_bed', 'admission_date')
-    search_fields = ('first_name', 'last_name', 'contact_number')
-    list_filter = ('gender', 'blood_group')
+@admin.register(Department)
+class DepartmentAdmin(admin.ModelAdmin):
+    list_display = ("name", "head_doctor")
+    search_fields = ("name", "head_doctor")
+    ordering = ("name",)
 
+
+@admin.register(Ward)
+class WardAdmin(admin.ModelAdmin):
+    list_display = ("name", "ward_type", "capacity", "bed_count")
+    list_filter = ("ward_type",)
+    search_fields = ("name",)
+
+    @admin.display(description="Configured beds")
+    def bed_count(self, obj):
+        return obj.beds.count()
+
+
+@admin.register(Bed)
 class BedAdmin(admin.ModelAdmin):
-    list_display = ('bed_number', 'ward', 'is_occupied')
-    list_filter = ('is_occupied', 'ward')
+    list_display = ("bed_number", "ward", "occupancy")
+    list_filter = ("ward", "is_occupied")
+    search_fields = ("bed_number", "ward__name")
+    readonly_fields = ("is_occupied",)
 
-admin.site.register(Department)
-admin.site.register(Ward)
-admin.site.register(Bed, BedAdmin)
-admin.site.register(Doctor)
-admin.site.register(Patient, PatientAdmin)
-admin.site.register(VitalSign)
-admin.site.register(Appointment)
-admin.site.register(Invoice, InvoiceAdmin)
+    @admin.display(boolean=True, description="Occupied")
+    def occupancy(self, obj):
+        return obj.is_occupied
+
+
+@admin.register(Doctor)
+class DoctorAdmin(admin.ModelAdmin):
+    list_display = ("first_name", "last_name", "specialization", "department", "is_available")
+    list_filter = ("department", "is_available", "specialization")
+    search_fields = ("first_name", "last_name", "specialization", "phone")
+
+
+@admin.register(Patient)
+class PatientAdmin(admin.ModelAdmin):
+    list_display = (
+        "health_id", "first_name", "last_name", "gender",
+        "assigned_bed", "is_active", "admission_date",
+    )
+    list_filter = ("is_active", "gender", "blood_group")
+    search_fields = ("health_id", "first_name", "last_name", "contact_number")
+    readonly_fields = ("health_id", "admission_date")
+    exclude = ("scan_file_3d",)
+    actions = (deactivate_patients,)
+    list_select_related = ("assigned_bed",)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(VitalSign)
+class VitalSignAdmin(admin.ModelAdmin):
+    list_display = ("patient", "recorded_at", "blood_pressure", "heart_rate", "temperature")
+    list_filter = ("recorded_at",)
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient",)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Appointment)
+class AppointmentAdmin(admin.ModelAdmin):
+    list_display = ("appointment_date", "patient", "doctor", "status")
+    list_filter = ("status", "appointment_date", "doctor__department")
+    search_fields = (
+        "patient__health_id", "patient__first_name", "patient__last_name",
+        "doctor__first_name", "doctor__last_name",
+    )
+    list_select_related = ("patient", "doctor")
+    date_hierarchy = "appointment_date"
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    list_display = ("id", "patient", "date_issued", "total_amount", "is_paid", "payment_method")
+    list_filter = ("is_paid", "payment_method", "date_issued")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient",)
+    inlines = (InvoiceItemInline,)
+    readonly_fields = ("date_issued",)
+    date_hierarchy = "date_issued"
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "actor", "action", "model_label", "object_pk", "request_path")
+    list_filter = ("action", "model_label", "created_at")
+    search_fields = ("actor__username", "model_label", "object_pk", "request_path")
+    list_select_related = ("actor",)
+    readonly_fields = (
+        "actor", "action", "model_label", "object_pk",
+        "request_path", "created_at", "metadata",
+    )
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+admin.site.site_header = "Hospital Information System — Staff Administration"
+admin.site.site_title = "HIMS Administration"
+admin.site.index_title = "Manage prototype records"

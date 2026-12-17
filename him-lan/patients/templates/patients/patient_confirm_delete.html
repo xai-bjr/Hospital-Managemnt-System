@@ -1,12 +1,16 @@
 {% extends 'patients/base.html' %}
+{% block title %}Deactivate patient | HIMS{% endblock %}
 {% block content %}
-<div class="alert alert-danger" style="max-width: 500px; margin: auto;">
-    <h4>Confirm Deletion</h4>
-    <p>Are you sure you want to delete the record for <strong>{{ object.first_name }} {{ object.last_name }}</strong>?</p>
+<div class="card border-danger mx-auto" style="max-width:620px">
+  <div class="card-body p-4">
+    <h1 class="h4 text-danger">Deactivate patient record?</h1>
+    <p>Deactivate <strong>{{ object.first_name }} {{ object.last_name }}</strong> ({{ object.health_id }})?</p>
+    <p class="mb-4">The record will be hidden from the active directory and its bed will be released. Linked appointments, vital entries and invoices will be retained. This does not erase personal information from the database.</p>
     <form method="post">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-danger">Yes, Delete</button>
-        <a href="{% url 'patient_list' %}" class="btn btn-secondary">Cancel</a>
+      {% csrf_token %}
+      <button type="submit" class="btn btn-danger">Confirm deactivation</button>
+      <a href="{% url 'patient_list' %}" class="btn btn-outline-secondary">Cancel</a>
     </form>
+  </div>
 </div>
 {% endblock %}

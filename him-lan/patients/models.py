@@ -1,83 +1,251 @@
-from django.db import models
+import uuid
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models, transaction
+from django.db.models import Q
 from django.utils import timezone
+
+
+def generate_health_id():
+    """Create a locally unique, non-semantic prototype health identifier."""
+    return f"HIM-{uuid.uuid4().hex[:12].upper()}"
+
 
 class Department(models.Model):
     name = models.CharField(max_length=100)
     head_doctor = models.CharField(max_length=100, blank=True)
     description = models.TextField(blank=True)
 
+    class Meta:
+        ordering = ("name",)
+
     def __str__(self):
         return self.name
 
+
 class Ward(models.Model):
+    class WardType(models.TextChoices):
+        GENERAL = "General", "General"
+        ICU = "ICU", "ICU"
+        PEDIATRICS = "Pediatrics", "Pediatrics"
+        MATERNITY = "Maternity", "Maternity"
+
     name = models.CharField(max_length=50)
-    ward_type = models.CharField(max_length=50, choices=[('General', 'General'), ('ICU', 'ICU'), ('Pediatrics', 'Pediatrics'), ('Maternity', 'Maternity')])
-    capacity = models.IntegerField()
+    ward_type = models.CharField(max_length=50, choices=WardType.choices)
+    capacity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+
+    class Meta:
+        ordering = ("name",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(capacity__gte=1),
+                name="ward_capacity_positive",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.pk and self.capacity < self.beds.count():
+            raise ValidationError({
+                "capacity": "Ward capacity cannot be lower than the number of configured beds."
+            })
 
     def __str__(self):
         return f"{self.name} ({self.ward_type})"
 
+
 class Bed(models.Model):
-    ward = models.ForeignKey(Ward, on_delete=models.CASCADE)
+    ward = models.ForeignKey(Ward, on_delete=models.PROTECT, related_name="beds")
     bed_number = models.CharField(max_length=10)
     is_occupied = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("ward__name", "bed_number")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("ward", "bed_number"), name="uniq_bed_number_per_ward"
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if not self.ward_id:
+            return
+        beds = Bed.objects.filter(ward_id=self.ward_id)
+        if self.pk:
+            beds = beds.exclude(pk=self.pk)
+        if beds.count() >= self.ward.capacity:
+            raise ValidationError({"ward": "The ward has reached its configured bed capacity."})
 
     def __str__(self):
         return f"{self.ward.name} - Bed {self.bed_number}"
 
+
 class Doctor(models.Model):
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
-    department = models.ForeignKey(Department, on_delete=models.SET_NULL, null=True)
+    department = models.ForeignKey(
+        Department, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="doctors",
+    )
     specialization = models.CharField(max_length=100)
     phone = models.CharField(max_length=20)
     is_available = models.BooleanField(default=True)
 
+    class Meta:
+        ordering = ("last_name", "first_name")
+
     def __str__(self):
         return f"Dr. {self.first_name} {self.last_name} ({self.specialization})"
 
+
 class Patient(models.Model):
-    # Demographics
+    health_id = models.CharField(
+        max_length=16, unique=True, default=generate_health_id, editable=False
+    )
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     date_of_birth = models.DateField(null=True, blank=True)
-    gender = models.CharField(max_length=10, choices=[('M','Male'), ('F','Female'), ('O','Other')], null=True)
+    gender = models.CharField(
+        max_length=10,
+        choices=[("M", "Male"), ("F", "Female"), ("O", "Other")],
+        null=True,
+        blank=True,
+    )
     blood_group = models.CharField(max_length=5, blank=True)
-    
-    # Contact & Insurance
     contact_number = models.CharField(max_length=20, blank=True)
     emergency_contact = models.CharField(max_length=100, blank=True)
     address = models.TextField(blank=True)
     insurance_provider = models.CharField(max_length=100, blank=True)
     insurance_policy_number = models.CharField(max_length=50, blank=True)
     allergies = models.TextField(blank=True, help_text="List any known allergies")
-
-    # Hospital Data
-    assigned_bed = models.OneToOneField(Bed, on_delete=models.SET_NULL, null=True, blank=True)
-    scan_file_3d = models.FileField(upload_to='models_3d/', blank=True, null=True)
+    assigned_bed = models.OneToOneField(
+        Bed,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="current_patient",
+    )
+    # Legacy storage slot only; not exposed until secure file validation and
+    # private media delivery/retention are designed.
+    scan_file_3d = models.FileField(upload_to="models_3d/", blank=True, null=True)
     admission_date = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("-admission_date", "-pk")
+        indexes = [
+            models.Index(fields=("is_active", "last_name"), name="patient_active_name_idx"),
+        ]
+        permissions = [
+            ("deactivate_patient", "Can deactivate patient records"),
+        ]
+
+    def save(self, *args, **kwargs):
+        """Persist the patient and keep the bed occupancy flag synchronized."""
+        if not self.health_id:
+            self.health_id = generate_health_id()
+        with transaction.atomic():
+            previous_bed_id = None
+            if self.pk:
+                previous_bed_id = (
+                    Patient.objects.filter(pk=self.pk)
+                    .values_list("assigned_bed_id", flat=True)
+                    .first()
+                )
+            super().save(*args, **kwargs)
+            if previous_bed_id and previous_bed_id != self.assigned_bed_id:
+                Bed.objects.filter(pk=previous_bed_id).update(is_occupied=False)
+            if self.assigned_bed_id:
+                Bed.objects.filter(pk=self.assigned_bed_id).update(
+                    is_occupied=self.is_active
+                )
 
     def __str__(self):
-        return f"{self.first_name} {self.last_name}"
+        return f"{self.first_name} {self.last_name} ({self.health_id})"
+
 
 class VitalSign(models.Model):
-    patient = models.ForeignKey(Patient, on_delete=models.CASCADE)
-    recorded_at = models.DateTimeField(auto_now_add=True)
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="vital_signs"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
     blood_pressure = models.CharField(max_length=20, help_text="e.g., 120/80")
-    heart_rate = models.IntegerField(help_text="BPM")
-    temperature = models.DecimalField(max_digits=5, decimal_places=2, help_text="Fahrenheit or Celsius")
-    weight_kg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    heart_rate = models.PositiveIntegerField(help_text="Beats per minute")
+    temperature = models.DecimalField(
+        max_digits=5, decimal_places=2, help_text="Record the unit alongside the value"
+    )
+    weight_kg = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        ordering = ("-recorded_at",)
+
+    def __str__(self):
+        return f"Vital signs for {self.patient} at {self.recorded_at:%Y-%m-%d %H:%M}"
+
 
 class Appointment(models.Model):
-    patient = models.ForeignKey(Patient, on_delete=models.CASCADE)
-    doctor = models.ForeignKey(Doctor, on_delete=models.CASCADE)
+    class Status(models.TextChoices):
+        SCHEDULED = "Scheduled", "Scheduled"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="appointments"
+    )
+    doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="appointments"
+    )
     appointment_date = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=[
-        ('Scheduled', 'Scheduled'), 
-        ('Completed', 'Completed'), 
-        ('Cancelled', 'Cancelled')
-    ], default='Scheduled')
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.SCHEDULED
+    )
     reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ("appointment_date",)
+        indexes = [
+            models.Index(fields=("status", "appointment_date"), name="appt_status_date_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("doctor", "appointment_date"),
+                condition=Q(status="Scheduled"),
+                name="uniq_scheduled_doctor_slot",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.status != self.Status.SCHEDULED:
+            return
+        errors = {}
+        if self.doctor_id and not self.doctor.is_available:
+            errors["doctor"] = "This doctor is not marked available for scheduling."
+        if self.doctor_id and self.appointment_date:
+            conflicts = Appointment.objects.filter(
+                doctor_id=self.doctor_id,
+                appointment_date=self.appointment_date,
+                status=self.Status.SCHEDULED,
+            )
+            if self.pk:
+                conflicts = conflicts.exclude(pk=self.pk)
+            if conflicts.exists():
+                errors["appointment_date"] = (
+                    "This doctor already has a scheduled appointment at that time."
+                )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"{self.patient} — {self.doctor} — {self.appointment_date:%Y-%m-%d %H:%M}"
+
 
 class Invoice(models.Model):
     PAYMENT_METHOD_CHOICES = [
@@ -87,18 +255,87 @@ class Invoice(models.Model):
         ("Insurance settlement", "Insurance settlement"),
     ]
 
-    patient = models.ForeignKey(Patient, on_delete=models.CASCADE)
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="invoices"
+    )
     date_issued = models.DateTimeField(auto_now_add=True)
     is_paid = models.BooleanField(default=False)
-    payment_method = models.CharField(max_length=50, choices=PAYMENT_METHOD_CHOICES, blank=True)
+    payment_method = models.CharField(
+        max_length=50, choices=PAYMENT_METHOD_CHOICES, blank=True
+    )
+
+    def clean(self):
+        super().clean()
+        if self.is_paid and not self.payment_method:
+            raise ValidationError({
+                "payment_method": "Select the staff-recorded in-person or insurer settlement method."
+            })
+        if not self.is_paid and self.payment_method:
+            raise ValidationError({
+                "payment_method": "A settlement method can only be recorded for a paid invoice."
+            })
 
     def total_amount(self):
-        return sum(item.cost for item in self.items.all())
-    
+        total = self.items.aggregate(total=models.Sum("cost"))["total"]
+        return total if total is not None else Decimal("0.00")
+
+    total_amount.short_description = "Total"
+
     def __str__(self):
-        return f"Invoice #{self.id} - {self.patient}"
+        return f"Invoice #{self.pk} - {self.patient}"
+
 
 class InvoiceItem(models.Model):
-    invoice = models.ForeignKey(Invoice, related_name='items', on_delete=models.CASCADE)
+    invoice = models.ForeignKey(
+        Invoice, related_name="items", on_delete=models.CASCADE
+    )
     description = models.CharField(max_length=200)
-    cost = models.DecimalField(max_digits=10, decimal_places=2)
+    cost = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+
+    class Meta:
+        ordering = ("pk",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(cost__gte=Decimal("0.00")),
+                name="invoice_item_cost_nonnegative",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.description} ({self.cost})"
+
+
+class AuditEvent(models.Model):
+    ACTION_CHOICES = [
+        ("view", "View"),
+        ("create", "Create"),
+        ("update", "Update"),
+        ("deactivate", "Deactivate"),
+    ]
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hims_audit_events",
+    )
+    action = models.CharField(max_length=16, choices=ACTION_CHOICES)
+    model_label = models.CharField(max_length=128)
+    object_pk = models.CharField(max_length=64, blank=True)
+    request_path = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(fields=("model_label", "object_pk"), name="audit_object_idx"),
+            models.Index(fields=("actor", "created_at"), name="audit_actor_date_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M:%S} {self.action} {self.model_label}#{self.object_pk}"

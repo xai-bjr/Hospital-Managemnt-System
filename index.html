@@ -280,17 +280,17 @@
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">01</div>
             <h3>Patient registration</h3>
-            <p>Create, update, browse, and remove patient records through a web form. Optional demographics, contact details, allergies, bed assignment, and scan-file fields are available.</p>
+            <p>Register, search, update and safely deactivate patient records through staff-only pages. Records receive locally unique health IDs with a basic duplicate check; scan uploads remain disabled.</p>
           </article>
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">02</div>
             <h3>Hospital overview</h3>
-            <p>Review patient and available-doctor counts, scheduled appointments, marked bed occupancy, and totals from invoices staff have recorded as paid.</p>
+            <p>Review administrative counts for active patients, available doctors, scheduled appointments and bed occupancy. Invoice totals are shown only to staff with invoice-view permission.</p>
           </article>
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">03</div>
             <h3>Admin-managed records</h3>
-            <p>Use Django Admin to maintain departments, doctors, wards, beds, appointments, vital signs, invoices, and invoice line items.</p>
+            <p>Use Django Admin to maintain departments, doctors, wards, beds, manually entered vital-sign records, invoices and audit-event history. Appointment scheduling also has protected staff pages.</p>
           </article>
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">04</div>
@@ -300,12 +300,12 @@
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">05</div>
             <h3>Simple, familiar stack</h3>
-            <p>Python, Django, Django templates, and SQLite make the project approachable to run locally and extend as a learning or prototype codebase.</p>
+            <p>Python, Django, Django REST Framework and SQLite make the project approachable to run locally. SQLite is for development; the API requires model permissions.</p>
           </article>
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">06</div>
             <h3>Room to build responsibly</h3>
-            <p>The project documents its boundaries and separates current behavior from ideas that still need engineering, integrations, and clinical and security review.</p>
+            <p>The prototype documents its limits, role groups, application-level audit records, API contract and provider interfaces. Audit events are not tamper-proof, and integrations are not connected.</p>
           </article>
         </div>
       </div>
@@ -358,8 +358,8 @@
         </div>
         <div class="steps">
           <article class="step"><h3>Open a page</h3><p>Django URL patterns direct the request to a dashboard, patient list, form, or Admin page.</p></article>
-          <article class="step"><h3>Validate the input</h3><p>Patient forms validate submitted fields and optional file uploads before data is saved.</p></article>
-          <article class="step"><h3>Read or save records</h3><p>Views use Django models and the ORM; SQLite is configured for local development.</p></article>
+          <article class="step"><h3>Validate the input</h3><p>Patient forms validate input, perform a basic duplicate check and limit bed choices. Scan uploads are disabled until private file validation and delivery are designed.</p></article>
+          <article class="step"><h3>Read or save records</h3><p>Views and API serializers use Django models and the ORM; unique identifiers, bed rules and appointment conflicts are checked in application/database layers.</p></article>
           <article class="step"><h3>Render a response</h3><p>Django templates return the page. Staff use Django Admin for records without dedicated screens.</p></article>
         </div>
         <div class="architecture" aria-label="Request flow diagram">
@@ -387,9 +387,13 @@ python -m venv .venv
 
 # Activate .venv, then install from the repository root
 python -m pip install -r requirements.txt
+cp .env.example .env  # Generate a secret and replace the placeholder
 cd him-lan
 python manage.py migrate
+python manage.py setup_hims_roles
 python manage.py createsuperuser
+python manage.py check
+python manage.py test
 python manage.py runserver</code></pre>
       </div>
     </section>
@@ -398,7 +402,7 @@ python manage.py runserver</code></pre>
       <div class="wrap">
         <div class="notice">
           <h3>Important: development prototype only</h3>
-          <p>This application is not production-ready or clinically validated. It does not provide production-grade patient-record access controls, complete audit trails, validated clinical decision support, or regulatory compliance. Do not use real patient information or make care decisions from this software.</p>
+          <p>This application is not production-ready or clinically validated. It has model-permission access gates and limited application-level audit events, but no row-level isolation, tamper-proof audit store, complete read coverage, encryption at rest, or regulatory validation. Do not use real patient information or make care decisions from this software.</p>
         </div>
         <div class="about-grid">
           <article class="about-card">
@@ -407,7 +411,7 @@ python manage.py runserver</code></pre>
           </article>
           <article class="about-card">
             <h3>Before real-world use</h3>
-            <p>Qualified clinical, security, privacy, and legal reviewers must assess the system. Authentication, authorization, auditability, encryption, backups, deployment, and clinical workflows need substantial implementation and validation.</p>
+            <p>Qualified clinical, security, privacy, and legal reviewers must assess the system. MFA/SSO, row-level access, encryption, tamper-resistant audit storage, tested encrypted backups, monitoring, deployment hardening and clinical workflows still need substantial implementation and validation.</p>
           </article>
         </div>
       </div>
