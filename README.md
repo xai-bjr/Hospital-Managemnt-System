@@ -20,8 +20,8 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Basic invoice line items using `Decimal`, and staff-recorded in-person/insurer settlement options.
 - Versioned, staff-permission-protected REST endpoints for patient and appointment lists/records, with search, ordering and pagination.
 - Application-level access/change events for selected patient, appointment, vital-sign and invoice writes, plus protected-page/API reads. Audit events are read-only through Django Admin.
-- Public liveness/readiness endpoints, SQLite migrations, CI tests and local Docker development configuration.
-- Explicit provider Protocols for future registry, laboratory, imaging and messaging adapters. No external providers are connected.
+- Public liveness/readiness endpoints, SQLite and PostgreSQL database configuration, CI tests and local Docker development configuration.
+- Explicit provider Protocols for future registry, laboratory, imaging, messaging, pharmacy-stock, operating-room resource, ambulance, staff-roster and insurance/claims adapters. No external providers are connected.
 
 ## Important access-control boundary
 
@@ -48,7 +48,7 @@ The command creates/updates groups but does **not** create users, set users as s
 - The old empty WebGL and discharge-template placeholders and unused Channels wiring have been removed.
 - Audit events are application-level records, not cryptographically immutable or tamper-proof. Not every read path or background process is audited.
 - No encryption-at-rest implementation, enterprise identity provider, MFA, tenant isolation, centralized secrets manager, tested recovery objectives, formal threat model approval or regulatory certification.
-- SQLite is for local development only. It is not the recommended production database for a multi-user hospital deployment.
+- SQLite is for local development only. PostgreSQL configuration is supported for staging/deployment, but the application has not been production-certified.
 
 **Do not enter real patient information. Do not use this software for care delivery or clinical decisions.**
 
@@ -139,7 +139,12 @@ The root `.env.example` lists the supported variables:
 | `DJANGO_DEBUG` | Debug mode; local development only |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
 | `DJANGO_TIME_ZONE` | Defaults to `Asia/Karachi`; datetimes remain timezone-aware |
-| `DJANGO_DB_NAME` | Optional SQLite database path |
+| `DJANGO_DB_ENGINE` | `sqlite` (default) or `postgresql` |
+| `DJANGO_DB_NAME` | SQLite file path or PostgreSQL database name |
+| `DJANGO_DB_USER` / `DJANGO_DB_PASSWORD` | PostgreSQL credentials; supply secrets outside Git |
+| `DJANGO_DB_HOST` / `DJANGO_DB_PORT` | PostgreSQL host and port |
+| `DJANGO_DB_CONN_MAX_AGE` | PostgreSQL persistent-connection lifetime in seconds |
+| `DJANGO_DB_SSLMODE` | PostgreSQL TLS mode; use provider-appropriate certificate validation in deployment |
 | `DJANGO_MEDIA_ROOT` | Optional local media root |
 | `DJANGO_STATIC_ROOT` | Optional static collection root |
 | `DJANGO_SECURE_SSL_REDIRECT` | HTTPS redirect; configure only after TLS is available |
@@ -147,7 +152,7 @@ The root `.env.example` lists the supported variables:
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated trusted HTTPS origins |
 | `DJANGO_TRUST_PROXY_SSL_HEADER` | Enable only behind a trusted proxy that overwrites the forwarded-proto header |
 
-The default database is `him-lan/db.sqlite3`, ignored by Git. Start with `python manage.py migrate`. The tracked database and Python bytecode have been removed from the repository; do not add local database files or real records to Git.
+The default database is `him-lan/db.sqlite3`, ignored by Git. For PostgreSQL, set `DJANGO_DB_ENGINE=postgresql` and configure the database name, user, password, host, port and TLS mode in the protected environment. The psycopg driver is included. Start either database with `python manage.py migrate`. The tracked database and Python bytecode have been removed from the repository; do not add local database files or real records to Git.
 
 ## Docker development
 
@@ -187,7 +192,7 @@ python -m compileall -q .
 python ../scripts/test_backup_restore.py
 ```
 
-GitHub Actions also performs migration rollback/re-application checks, role provisioning and the SQLite backup/restore smoke test. CI tests use synthetic records only; they are not clinical validation.
+GitHub Actions runs the checks against both SQLite and PostgreSQL, performs a Django deployment-settings check, runs a dependency vulnerability audit with `pip-audit`, verifies migration rollback/re-application, provisions role groups and smoke-tests SQLite backup/restore. CI tests use synthetic records only; they are not clinical validation, penetration testing or production certification.
 
 ## Security and production readiness
 

@@ -11,11 +11,36 @@ permissions:
 jobs:
   django:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgresql]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hims_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hims_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      DJANGO_SECRET_KEY: ci-only-not-a-production-secret
+      DJANGO_SECRET_KEY: ci-only-not-a-production-secret-for-ci-security-checks-000000000000000000000000
       DJANGO_DEBUG: "True"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
       DJANGO_TIME_ZONE: UTC
+      DJANGO_DB_ENGINE: ${{ matrix.database }}
+      DJANGO_DB_NAME: ${{ matrix.database == 'postgresql' && 'hims_ci' || 'ci.sqlite3' }}
+      DJANGO_DB_USER: postgres
+      DJANGO_DB_PASSWORD: ci-only-password
+      DJANGO_DB_HOST: 127.0.0.1
+      DJANGO_DB_PORT: "5432"
+      DJANGO_DB_SSLMODE: disable
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -31,11 +56,24 @@ jobs:
           python -m pip install -r requirements-dev.txt
       - name: Ruff static checks
         run: python -m ruff check .
+      - name: Dependency vulnerability audit
+        run: pip-audit -r requirements-dev.txt
       - name: Python syntax compilation
         run: python -m compileall -q him-lan scripts
       - name: Django system checks
         working-directory: him-lan
         run: python manage.py check
+      - name: Django production-settings check
+        working-directory: him-lan
+        env:
+          DJANGO_DEBUG: "False"
+          DJANGO_ALLOWED_HOSTS: example.test
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://example.test
+          DJANGO_SECURE_SSL_REDIRECT: "True"
+          DJANGO_SECURE_HSTS_SECONDS: "31536000"
+          DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
+          DJANGO_SECURE_HSTS_PRELOAD: "True"
+        run: python manage.py check --deploy
       - name: Check model and migration files
         working-directory: him-lan
         run: python manage.py makemigrations --check --dry-run

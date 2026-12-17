@@ -4,7 +4,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## Status summary
 
-**Partially implemented:** 1, 4 (interface only), 7, 17, 23, 43 (interface only), 47 (interface only), 63, 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
+**Partially implemented:** 1, 4 (interface only), 7, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (inventory interface only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
 
 ## A. Patient registration and front desk (1–10)
 
@@ -51,13 +51,13 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## D. Operating theater and emergency (35–42)
 
-35. **Operating theater scheduling:** **Status: Planned — not implemented.** Coordinate rooms, teams, equipment, and procedure times.
+35. **Operating theater scheduling:** **Status: Partially implemented — Operating-room resource provider contract only; no scheduling or procedure workflow.** Coordinate rooms, teams, equipment, and procedure times.
 36. **WHO surgical safety checklist:** **Status: Planned — not implemented.** Record Sign-In, Time-Out, and Sign-Out confirmations.
 37. **Anesthesia information management:** **Status: Planned — not implemented.** Document intraoperative observations, medications, and airway management.
 38. **Surgical implant and consumable tracking:** **Status: Planned — not implemented.** Link traceable items to procedures and patient records.
 39. **Central sterile supply department (CSSD):** **Status: Planned — not implemented.** Track sterilization cycles, loads, and instrument expiry.
 40. **Emergency triage:** **Status: Planned — not implemented.** Record color-coded urgency using a clinically approved triage workflow.
-41. **Ambulance dispatch:** **Status: Planned — not implemented.** Coordinate ambulances and pre-hospital handover information.
+41. **Ambulance dispatch:** **Status: Partially implemented — Ambulance dispatch provider contract only; no dispatcher or live emergency service is connected.** Coordinate ambulances and pre-hospital handover information.
 42. **Code Blue and rapid-response alerts:** **Status: Planned — not implemented.** Notify designated teams of emergency events.
 
 ## E. Diagnostics: laboratory and radiology (43–52)
@@ -75,7 +75,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## F. Pharmacy and inventory supply chain (53–62)
 
-53. **FEFO stock logic:** **Status: Planned — not implemented.** Prefer batches that expire first when dispensing eligible inventory.
+53. **FEFO stock logic:** **Status: Partially implemented — Pharmacy inventory stock-summary contract only; no batch/FEFO, prescribing or dispensing workflow.** Prefer batches that expire first when dispensing eligible inventory.
 54. **Controlled-substance vault:** **Status: Planned — not implemented.** Require authorization and retain auditable controlled-drug records.
 55. **Reorder-level triggers:** **Status: Planned — not implemented.** Generate purchasing alerts when stock reaches a configured threshold.
 56. **Generic and brand substitute lookup:** **Status: Planned — not implemented.** Present approved alternatives for clinician or pharmacist review.
@@ -91,7 +91,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 63. **Unified episode billing:** **Status: Partially implemented — Decimal invoice line items and staff-recorded settlement; no unified episode billing, tariff engine, tax or accounting reconciliation.** Combine eligible OPD, ER, inpatient, pharmacy, and diagnostic charges into an itemized account.
 64. **Tariff and package engine:** **Status: Planned — not implemented.** Configure prices by service class and fixed procedure packages.
 65. **Interim bill estimates:** **Status: Planned — not implemented.** Show staff-reviewed running estimates for admitted patients.
-66. **Insurance pre-authorization:** **Status: Planned — not implemented.** Track supporting documents and insurer authorization status.
+66. **Insurance pre-authorization:** **Status: Partially implemented — Insurance pre-authorization provider contract only; no payer or claims processing is connected.** Track supporting documents and insurer authorization status.
 67. **Claim completeness checks:** **Status: Planned — not implemented.** Flag missing codes or documentation before staff submit claims.
 68. **EDI 837 / 835 claims:** **Status: Planned — not implemented.** Exchange supported electronic claims and remittance data.
 69. **Denial and resubmission management:** **Status: Planned — not implemented.** Record rejected claims, reasons, appeals, and resubmissions.
@@ -105,7 +105,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## H. Human resources and hospital operations (75–82)
 
-75. **Doctor roster and on-call scheduling:** **Status: Planned — not implemented.** Manage shifts, leave, and on-call coverage.
+75. **Doctor roster and on-call scheduling:** **Status: Partially implemented — Staff roster provider contract only; no shift or on-call scheduling is implemented.** Manage shifts, leave, and on-call coverage.
 76. **Attendance and shift payroll:** **Status: Planned — not implemented.** Calculate attendance, overtime, and shift allowances.
 77. **Credentialing and license expiry alerts:** **Status: Planned — not implemented.** Track staff credentials and renewal dates.
 78. **Asset and facility management:** **Status: Planned — not implemented.** Inventory facilities equipment and maintenance requests.
