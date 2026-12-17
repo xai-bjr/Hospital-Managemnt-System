@@ -49,7 +49,7 @@ class Command(BaseCommand):
             for model_name, actions in model_rules.items():
                 for action in actions:
                     codename = (
-                        f"deactivate_patient"
+                        "deactivate_patient"
                         if action == "deactivate" and model_name == "patient"
                         else f"{action}_{model_name}"
                     )
