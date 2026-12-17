@@ -6,7 +6,7 @@ class InvoiceItemInline(admin.TabularInline):
     extra = 1
 
 class InvoiceAdmin(admin.ModelAdmin):
-    list_display = ('id', 'patient', 'date_issued', 'total_amount', 'is_paid')
+    list_display = ('id', 'patient', 'date_issued', 'total_amount', 'is_paid', 'payment_method')
     list_filter = ('is_paid', 'payment_method')
     inlines = [InvoiceItemInline]
 

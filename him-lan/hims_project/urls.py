@@ -10,6 +10,7 @@ urlpatterns = [
 
     # Dashboard
     path("", views.dashboard, name="dashboard"),
+    path("about/", views.about, name="about"),
 
     # Patients
     path(

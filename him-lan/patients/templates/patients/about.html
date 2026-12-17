@@ -1,0 +1,25 @@
+{% extends 'patients/base.html' %}
+
+{% block title %}About | Hospital Information System{% endblock %}
+
+{% block content %}
+<article class="card">
+    <div class="card-body p-4 p-lg-5">
+        <span class="badge text-bg-primary mb-3">Development prototype</span>
+        <h1 class="h2">About this Hospital Information Management System</h1>
+        <p class="lead">A Django learning and prototyping project for basic patient records and hospital administration.</p>
+        <p><a href="https://xai-bjr.github.io/Hospital-Managemnt-System/">Visit the project website</a> for the overview, setup guide, and 100-item roadmap.</p>
+        <h2 class="h4 mt-4">What it currently does</h2>
+        <p>Staff can register and update patients, review a patient directory, view a dashboard, and use Django Admin to manage doctors, departments, wards, beds, appointments, vital signs, and invoices. Paid invoice totals are shown for invoices staff have marked as settled.</p>
+        <h2 class="h4 mt-4">How it works</h2>
+        <p>Django routes requests to Python views; forms validate patient input; Django models store records in a local SQLite database by default; and HTML templates render the pages. The Django Admin is used for hospital records that do not yet have dedicated screens.</p>
+        <h2 class="h4 mt-4">In-person payment only</h2>
+        <p>This prototype has no online checkout or payment gateway. Authorized staff record payment after an in-person cash, card-terminal, or cheque transaction, or record insurer settlement. Never enter card numbers or banking credentials.</p>
+        <h2 class="h4 mt-4">Planned capabilities</h2>
+        <p>The <a href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/FEATURES.md">100-item capability catalogue</a> is a roadmap, not a feature-completion claim. Most items require substantial development, integrations, clinical review, and security testing.</p>
+        <div class="alert alert-warning mt-4 mb-0" role="alert">
+            <strong>Not for production or clinical use.</strong> The application has not been validated for healthcare privacy, regulatory compliance, or clinical safety. Do not enter real patient information.
+        </div>
+    </div>
+</article>
+{% endblock %}

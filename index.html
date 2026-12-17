@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <meta name="description" content="An open-source Django hospital administration prototype for patient records, hospital resources, appointments, and staff-recorded in-person invoice settlement.">
+  <meta property="og:title" content="HIMS — Hospital Information Management System">
+  <meta property="og:description" content="A clear, honest introduction to this Django hospital administration prototype, its current features, and its roadmap.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>HIMS — Hospital Information Management System</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #12233d;
+      --muted: #62738a;
+      --brand: #126b69;
+      --brand-dark: #0b4e50;
+      --brand-soft: #e4f4f1;
+      --blue: #4775d1;
+      --surface: #ffffff;
+      --background: #f6f8fb;
+      --line: #e2e8f0;
+      --warning: #fff5dc;
+      --warning-ink: #775315;
+      --shadow: 0 24px 70px rgba(27, 48, 77, .09);
+      --radius: 22px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+    body { margin: 0; background: var(--background); color: var(--ink); line-height: 1.65; }
+    a { color: var(--brand-dark); }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #78b9ff; outline-offset: 4px; border-radius: 5px; }
+    .skip-link { position: absolute; top: -60px; left: 16px; z-index: 20; padding: 10px 14px; background: white; border-radius: 8px; }
+    .skip-link:focus { top: 12px; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+    .topbar { position: sticky; top: 0; z-index: 10; background: rgba(246, 248, 251, .92); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(226, 232, 240, .8); }
+    .nav { min-height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; font-weight: 760; letter-spacing: -.025em; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: var(--brand); color: white; font-size: 15px; letter-spacing: -.06em; }
+    .brand-name { font-size: 15px; line-height: 1.15; }
+    .brand-name small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .11em; text-transform: uppercase; }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a { color: #43546c; text-decoration: none; font-size: 13px; font-weight: 650; }
+    .nav-links a:hover { color: var(--brand); }
+    .nav-links .nav-cta { padding: 10px 15px; border-radius: 11px; background: var(--ink); color: white; }
+    .nav-links .nav-cta:hover { background: var(--brand-dark); color: white; }
+    .hero { position: relative; overflow: hidden; padding: 78px 0 72px; }
+    .hero::before { content: ""; position: absolute; width: 540px; height: 540px; top: -260px; right: -120px; border-radius: 50%; background: radial-gradient(circle, rgba(102, 194, 179, .22), rgba(102, 194, 179, 0) 69%); pointer-events: none; }
+    .hero-grid { position: relative; display: grid; grid-template-columns: 1.02fr .98fr; align-items: center; gap: 62px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 9px; color: var(--brand-dark); font-size: 12px; font-weight: 780; letter-spacing: .11em; text-transform: uppercase; }
+    .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #35a58e; box-shadow: 0 0 0 5px rgba(53, 165, 142, .12); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { max-width: 650px; margin: 18px 0 20px; font-size: clamp(42px, 5.2vw, 66px); line-height: 1.06; letter-spacing: -.055em; }
+    h1 span { color: var(--brand); }
+    .hero-copy { max-width: 580px; color: var(--muted); font-size: 17px; line-height: 1.8; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .button { display: inline-flex; min-height: 47px; align-items: center; justify-content: center; gap: 9px; padding: 0 17px; border: 1px solid transparent; border-radius: 12px; background: var(--brand); color: white; text-decoration: none; font-size: 14px; font-weight: 720; transition: transform .18s ease, background .18s ease; }
+    .button:hover { transform: translateY(-2px); background: var(--brand-dark); color: white; }
+    .button.secondary { border-color: var(--line); background: white; color: var(--ink); }
+    .button.secondary:hover { border-color: #b6c4d6; background: #fff; }
+    .hero-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 24px; color: var(--muted); font-size: 12px; }
+    .hero-note strong { color: var(--ink); }
+    .preview { position: relative; padding: 13px; border: 1px solid rgba(255,255,255,.85); border-radius: 25px; background: rgba(255,255,255,.7); box-shadow: var(--shadow); transform: rotate(1deg); }
+    .preview-window { overflow: hidden; min-height: 360px; border: 1px solid var(--line); border-radius: 17px; background: #fbfcfe; }
+    .preview-top { display: flex; height: 48px; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); background: white; }
+    .window-dots { display: flex; gap: 5px; }
+    .window-dots i { width: 7px; height: 7px; border-radius: 50%; background: #d7e0eb; }
+    .preview-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .preview-content { padding: 21px; }
+    .preview-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .preview-heading strong { display: block; font-size: 15px; }
+    .preview-heading small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .demo-badge { padding: 5px 8px; border-radius: 20px; background: var(--warning); color: var(--warning-ink); font-size: 9px; font-weight: 750; white-space: nowrap; }
+    .preview-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .preview-card { min-height: 76px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .preview-card span { display: block; color: var(--muted); font-size: 9px; font-weight: 650; }
+    .preview-card strong { display: block; margin-top: 8px; color: var(--ink); font-size: 20px; line-height: 1; }
+    .preview-card:nth-child(2) strong { color: var(--blue); }
+    .preview-card:nth-child(3) strong { color: var(--brand); }
+    .preview-bottom { display: grid; grid-template-columns: 1.1fr .9fr; gap: 10px; margin-top: 10px; }
+    .preview-panel { min-height: 150px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .preview-panel strong { font-size: 10px; }
+    .skeleton-row { display: flex; align-items: center; gap: 8px; margin-top: 15px; }
+    .skeleton-dot { width: 23px; height: 23px; flex: 0 0 auto; border-radius: 50%; background: #e8f1f0; }
+    .skeleton-line { width: 68%; height: 7px; border-radius: 8px; background: #edf1f6; }
+    .skeleton-line.short { width: 38%; margin-top: 5px; }
+    .chart-bars { height: 86px; display: flex; align-items: end; gap: 8px; margin-top: 18px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+    .chart-bars i { flex: 1; border-radius: 5px 5px 0 0; background: #b9ded8; }
+    .chart-bars i:nth-child(1) { height: 43%; }
+    .chart-bars i:nth-child(2) { height: 68%; }
+    .chart-bars i:nth-child(3) { height: 53%; }
+    .chart-bars i:nth-child(4) { height: 84%; background: #4a9d92; }
+    .chart-bars i:nth-child(5) { height: 62%; }
+    .preview-disclaimer { margin: 11px 3px 0; color: var(--muted); font-size: 9px; text-align: center; }
+    .trust-row { border-block: 1px solid var(--line); background: rgba(255,255,255,.58); }
+    .trust-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 32px; padding: 18px 0; color: #53647b; font-size: 12px; font-weight: 690; }
+    .trust-items span { display: inline-flex; align-items: center; gap: 8px; }
+    .trust-items b { color: var(--brand); font-size: 16px; }
+    section.content-section { padding: 86px 0; }
+    .section-heading { max-width: 710px; margin: 0 auto 38px; text-align: center; }
+    .section-heading .eyebrow { justify-content: center; }
+    h2 { margin: 13px 0 12px; font-size: clamp(30px, 3.7vw, 43px); line-height: 1.15; letter-spacing: -.04em; }
+    .section-heading p { margin-bottom: 0; color: var(--muted); font-size: 15px; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 17px; }
+    .feature-card { padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: var(--surface); }
+    .feature-icon { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 19px; border-radius: 13px; background: var(--brand-soft); color: var(--brand-dark); font-size: 17px; font-weight: 800; }
+    .feature-card h3 { margin-bottom: 8px; font-size: 16px; letter-spacing: -.015em; }
+    .feature-card p { margin-bottom: 0; color: var(--muted); font-size: 13px; }
+    .payment-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 28px; padding: 27px 30px; border: 1px solid #cfe7df; border-radius: 18px; background: linear-gradient(115deg, #eff9f6, #fff); }
+    .payment-card h3 { margin-bottom: 7px; font-size: 18px; }
+    .payment-card p { max-width: 720px; margin-bottom: 0; color: #51677a; font-size: 13px; }
+    .payment-pill { padding: 10px 13px; border: 1px solid #c7dfd8; border-radius: 12px; background: white; color: var(--brand-dark); font-size: 11px; font-weight: 760; white-space: nowrap; }
+    .roadmap { background: #eef3f8; }
+    .roadmap-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .roadmap-card { min-height: 136px; padding: 17px; border: 1px solid #dde5ed; border-radius: 15px; background: white; }
+    .roadmap-card span { color: var(--brand); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .roadmap-card h3 { margin: 8px 0 6px; font-size: 14px; line-height: 1.3; }
+    .roadmap-card p { margin: 0; color: var(--muted); font-size: 11px; }
+    .roadmap-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin-top: 22px; padding: 19px 21px; border: 1px solid #d5e0eb; border-radius: 15px; background: rgba(255,255,255,.72); }
+    .roadmap-cta p { max-width: 690px; margin: 0; color: var(--muted); font-size: 12px; }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; counter-reset: step; }
+    .step { position: relative; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; counter-increment: step; }
+    .step::before { content: "0" counter(step); display: inline-grid; width: 31px; height: 31px; place-items: center; margin-bottom: 17px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-dark); font-size: 11px; font-weight: 800; }
+    .step h3 { margin-bottom: 7px; font-size: 14px; }
+    .step p { margin: 0; color: var(--muted); font-size: 12px; }
+    .architecture { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 25px; }
+    .architecture div { position: relative; padding: 13px 10px; border: 1px solid var(--line); border-radius: 11px; background: #f9fbfd; color: #465870; font-size: 11px; font-weight: 690; text-align: center; }
+    .architecture div:not(:last-child)::after { content: "›"; position: absolute; top: 50%; right: -9px; z-index: 1; width: 16px; height: 16px; transform: translateY(-50%); border-radius: 50%; background: var(--brand); color: white; line-height: 15px; }
+    .setup { background: #f0f7f6; }
+    .setup-grid { display: grid; grid-template-columns: .8fr 1.2fr; align-items: start; gap: 42px; }
+    .setup-copy p { color: var(--muted); font-size: 14px; }
+    .setup-copy ul { padding-left: 20px; color: var(--muted); font-size: 13px; }
+    pre { overflow-x: auto; margin: 0; padding: 22px; border: 1px solid #263951; border-radius: 16px; background: #12233d; color: #e2ecf6; font: 12px/1.85 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    code { color: inherit; }
+    .notice { padding: 24px; border: 1px solid #eadcad; border-radius: 17px; background: var(--warning); color: var(--warning-ink); }
+    .notice h3 { margin-bottom: 7px; font-size: 16px; }
+    .notice p { margin: 0; font-size: 13px; }
+    .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+    .about-card { padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+    .about-card h3 { margin-bottom: 8px; font-size: 15px; }
+    .about-card p { margin-bottom: 0; color: var(--muted); font-size: 13px; }
+    footer { padding: 25px 0; border-top: 1px solid var(--line); background: white; }
+    .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; color: var(--muted); font-size: 11px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 17px; }
+    .footer-links a { color: #465870; text-decoration: none; font-weight: 650; }
+    .footer-links a:hover { color: var(--brand); }
+
+    @media (max-width: 900px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 42px; }
+      .hero-copy { max-width: 700px; }
+      .preview { max-width: 650px; width: 100%; margin-inline: auto; }
+      .roadmap-grid { grid-template-columns: repeat(2, 1fr); }
+      .steps { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .wrap { width: min(100% - 30px, 520px); }
+      .nav { min-height: 62px; }
+      .nav-links { gap: 13px; }
+      .nav-links a { font-size: 11px; }
+      .nav-links a:nth-child(1), .nav-links a:nth-child(2) { display: none; }
+      .nav-links .nav-cta { padding: 8px 10px; }
+      .hero { padding: 55px 0 48px; }
+      h1 { font-size: clamp(39px, 12vw, 54px); }
+      .hero-copy { font-size: 15px; }
+      section.content-section { padding: 62px 0; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .preview { padding: 8px; transform: none; }
+      .preview-content { padding: 13px; }
+      .preview-card { padding: 9px; }
+      .preview-card strong { font-size: 17px; }
+      .preview-panel { min-height: 130px; }
+      .trust-items { justify-content: flex-start; gap: 11px 19px; font-size: 11px; }
+      .payment-card { grid-template-columns: 1fr; gap: 14px; padding: 22px; }
+      .payment-pill { justify-self: start; }
+      .roadmap-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .roadmap-card { min-height: 125px; padding: 13px; }
+      .roadmap-card h3 { font-size: 12px; }
+      .steps { grid-template-columns: 1fr; }
+      .architecture { grid-template-columns: 1fr; }
+      .architecture div:not(:last-child)::after { content: "⌄"; top: auto; right: 50%; bottom: -12px; transform: translateX(50%); }
+      .setup-grid, .about-grid { grid-template-columns: 1fr; gap: 21px; }
+      pre { padding: 16px; font-size: 10px; }
+      .footer-row { align-items: flex-start; flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <nav class="nav wrap" aria-label="Main navigation">
+      <a class="brand" href="#top" aria-label="HIMS home">
+        <span class="brand-mark" aria-hidden="true">H+</span>
+        <span class="brand-name">HIMS<small>Hospital information system</small></span>
+      </a>
+      <div class="nav-links">
+        <a href="#capabilities">What it does</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#how-it-works">How it works</a>
+        <a class="nav-cta" href="https://github.com/xai-bjr/Hospital-Managemnt-System">View source <span aria-hidden="true">↗</span></a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-grid wrap">
+        <div>
+          <div class="eyebrow">Open-source Django prototype</div>
+          <h1>Hospital operations,<br><span>made clearer.</span></h1>
+          <p class="hero-copy">A practical starting point for managing patient registrations, hospital resources, appointments, and in-person invoice records. Learn what works today, how the code fits together, and what is planned next.</p>
+          <div class="hero-actions">
+            <a class="button" href="#capabilities">Explore the project <span aria-hidden="true">↓</span></a>
+            <a class="button secondary" href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/README.md">Get started <span aria-hidden="true">↗</span></a>
+          </div>
+          <p class="hero-note"><span aria-hidden="true">●</span><span><strong>Prototype, not a clinical product.</strong> The feature roadmap is not a claim that those integrations are built.</span></p>
+        </div>
+
+        <div class="preview" aria-label="Illustrative, non-live dashboard design">
+          <div class="preview-window">
+            <div class="preview-top">
+              <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="preview-label">HIMS · interface concept</span>
+              <span aria-hidden="true">⋯</span>
+            </div>
+            <div class="preview-content">
+              <div class="preview-heading">
+                <div><strong>Hospital overview</strong><small>Operations at a glance</small></div>
+                <span class="demo-badge">ILLUSTRATIVE</span>
+              </div>
+              <div class="preview-cards">
+                <div class="preview-card"><span>Patients</span><strong>—</strong></div>
+                <div class="preview-card"><span>Appointments</span><strong>—</strong></div>
+                <div class="preview-card"><span>Beds</span><strong>—</strong></div>
+              </div>
+              <div class="preview-bottom">
+                <div class="preview-panel">
+                  <strong>Patient registrations</strong>
+                  <div class="skeleton-row"><i class="skeleton-dot"></i><div><i class="skeleton-line"></i><i class="skeleton-line short"></i></div></div>
+                  <div class="skeleton-row"><i class="skeleton-dot"></i><div><i class="skeleton-line"></i><i class="skeleton-line short"></i></div></div>
+                  <div class="skeleton-row"><i class="skeleton-dot"></i><div><i class="skeleton-line"></i><i class="skeleton-line short"></i></div></div>
+                </div>
+                <div class="preview-panel">
+                  <strong>Resource overview</strong>
+                  <div class="chart-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                </div>
+              </div>
+              <p class="preview-disclaimer">Illustration only — no live patient data or hospital connection</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="trust-row" aria-label="Project facts">
+      <div class="trust-items wrap">
+        <span><b aria-hidden="true">✓</b> Django and Python</span>
+        <span><b aria-hidden="true">✓</b> SQLite for local development</span>
+        <span><b aria-hidden="true">✓</b> Staff-recorded, in-person payments</span>
+        <span><b aria-hidden="true">✓</b> 100-item roadmap, clearly marked</span>
+      </div>
+    </div>
+
+    <section class="content-section" id="capabilities">
+      <div class="wrap">
+        <div class="section-heading">
+          <div class="eyebrow">What works today</div>
+          <h2>The useful basics, without the big claims.</h2>
+          <p>The current application focuses on patient administration and a small set of hospital records. Advanced clinical systems and external integrations are not included.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">01</div>
+            <h3>Patient registration</h3>
+            <p>Create, update, browse, and remove patient records through a web form. Optional demographics, contact details, allergies, bed assignment, and scan-file fields are available.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">02</div>
+            <h3>Hospital overview</h3>
+            <p>Review patient and available-doctor counts, scheduled appointments, marked bed occupancy, and totals from invoices staff have recorded as paid.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">03</div>
+            <h3>Admin-managed records</h3>
+            <p>Use Django Admin to maintain departments, doctors, wards, beds, appointments, vital signs, invoices, and invoice line items.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">04</div>
+            <h3>In-person invoice records</h3>
+            <p>Staff can record cash at the counter, card-terminal payment, cheque, or insurer settlement after the transaction is handled in person.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">05</div>
+            <h3>Simple, familiar stack</h3>
+            <p>Python, Django, Django templates, and SQLite make the project approachable to run locally and extend as a learning or prototype codebase.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">06</div>
+            <h3>Room to build responsibly</h3>
+            <p>The project documents its boundaries and separates current behavior from ideas that still need engineering, integrations, and clinical and security review.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section" style="padding-top:0" aria-labelledby="payments-heading">
+      <div class="wrap">
+        <div class="payment-card">
+          <div>
+            <h3 id="payments-heading">Payments happen at the hospital counter.</h3>
+            <p>There is no online checkout or gateway. The software records a staff-entered payment method after cash, a card terminal, or a cheque is accepted; insurer settlement can also be recorded. Never enter card numbers, security codes, or banking credentials.</p>
+          </div>
+          <span class="payment-pill">No digital payment processing</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section roadmap" id="roadmap">
+      <div class="wrap">
+        <div class="section-heading">
+          <div class="eyebrow">Where it can go</div>
+          <h2>A roadmap of 100 ideas.<br>Not 100 finished features.</h2>
+          <p>The catalogue covers ten areas of hospital operations. Every item below is a proposed capability; it must not be interpreted as built, clinically validated, or compliant.</p>
+        </div>
+        <div class="roadmap-grid">
+          <article class="roadmap-card"><span>01–10 · Front desk</span><h3>Patient registration &amp; access</h3><p>UHID, check-in, queues, appointments, visitors, and feedback.</p></article>
+          <article class="roadmap-card"><span>11–22 · OPD</span><h3>Outpatient &amp; clinical care</h3><p>EMR templates, decision support, referrals, and care plans.</p></article>
+          <article class="roadmap-card"><span>23–34 · IPD</span><h3>Inpatient &amp; wards</h3><p>ADT, nursing tasks, medication records, beds, and discharge.</p></article>
+          <article class="roadmap-card"><span>35–42 · Emergency</span><h3>Operating theater &amp; ER</h3><p>OT scheduling, safety checklists, triage, and response alerts.</p></article>
+          <article class="roadmap-card"><span>43–52 · Diagnostics</span><h3>Laboratory &amp; radiology</h3><p>Specimen tracking, result alerts, imaging, and blood bank.</p></article>
+          <article class="roadmap-card"><span>53–62 · Supply</span><h3>Pharmacy &amp; inventory</h3><p>Stock rotation, purchasing, equipment, and recall workflows.</p></article>
+          <article class="roadmap-card"><span>63–74 · Finance</span><h3>Billing &amp; insurance</h3><p>Packages, claims, deposits, reconciliation, and accounting.</p></article>
+          <article class="roadmap-card"><span>75–82 · Operations</span><h3>People &amp; facilities</h3><p>Staff rosters, credentials, assets, safety, and governance.</p></article>
+          <article class="roadmap-card"><span>83–90 · Engagement</span><h3>Patient services</h3><p>Mobile access, reminders, family profiles, and education.</p></article>
+          <article class="roadmap-card"><span>91–100 · Platform</span><h3>Security &amp; interoperability</h3><p>RBAC, audit, standards, analytics, offline operation, and backup.</p></article>
+        </div>
+        <div class="roadmap-cta">
+          <p><strong>Want the full 100-item list?</strong> Read each feature description and its limitations in the project catalogue.</p>
+          <a class="button secondary" href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/FEATURES.md">Read the full roadmap <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section" id="how-it-works">
+      <div class="wrap">
+        <div class="section-heading">
+          <div class="eyebrow">How the code works</div>
+          <h2>A straightforward Django request flow.</h2>
+          <p>Browser pages submit validated forms to Django views, which read and write model records through the ORM.</p>
+        </div>
+        <div class="steps">
+          <article class="step"><h3>Open a page</h3><p>Django URL patterns direct the request to a dashboard, patient list, form, or Admin page.</p></article>
+          <article class="step"><h3>Validate the input</h3><p>Patient forms validate submitted fields and optional file uploads before data is saved.</p></article>
+          <article class="step"><h3>Read or save records</h3><p>Views use Django models and the ORM; SQLite is configured for local development.</p></article>
+          <article class="step"><h3>Render a response</h3><p>Django templates return the page. Staff use Django Admin for records without dedicated screens.</p></article>
+        </div>
+        <div class="architecture" aria-label="Request flow diagram">
+          <div>Browser</div><div>URL patterns</div><div>Views &amp; forms</div><div>Models &amp; SQLite</div><div>HTML templates</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section setup" id="get-started">
+      <div class="wrap setup-grid">
+        <div class="setup-copy">
+          <div class="eyebrow">Run it locally</div>
+          <h2>Start with a safe demo.</h2>
+          <p>Use a local development database and fictional records. Python 3.12+ and pip are required.</p>
+          <ul>
+            <li>Run commands from the <code>him-lan/</code> folder after cloning.</li>
+            <li>Install dependencies from the repository root with <code>../requirements.txt</code>.</li>
+            <li>Create a Django administrator to use the Admin interface.</li>
+          </ul>
+          <a class="button secondary" href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/README.md">Read full setup and safety notes <span aria-hidden="true">↗</span></a>
+        </div>
+        <pre aria-label="Local setup commands"><code>git clone https://github.com/xai-bjr/Hospital-Managemnt-System.git
+cd Hospital-Managemnt-System
+python -m venv .venv
+
+# Activate .venv, then install from the repository root
+python -m pip install -r requirements.txt
+cd him-lan
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver</code></pre>
+      </div>
+    </section>
+
+    <section class="content-section" id="about">
+      <div class="wrap">
+        <div class="notice">
+          <h3>Important: development prototype only</h3>
+          <p>This application is not production-ready or clinically validated. It does not provide production-grade patient-record access controls, complete audit trails, validated clinical decision support, or regulatory compliance. Do not use real patient information or make care decisions from this software.</p>
+        </div>
+        <div class="about-grid">
+          <article class="about-card">
+            <h3>About the project</h3>
+            <p>HIMS is an open-source learning and prototyping project for basic hospital administration. It is maintained by this repository's owner; a personal biography was not provided, so this page does not invent one.</p>
+          </article>
+          <article class="about-card">
+            <h3>Before real-world use</h3>
+            <p>Qualified clinical, security, privacy, and legal reviewers must assess the system. Authentication, authorization, auditability, encryption, backups, deployment, and clinical workflows need substantial implementation and validation.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-row wrap">
+      <span>HIMS · Hospital Information Management System · Open-source prototype</span>
+      <nav class="footer-links" aria-label="Footer navigation">
+        <a href="https://github.com/xai-bjr/Hospital-Managemnt-System">Source code</a>
+        <a href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/FEATURES.md">100-item roadmap</a>
+        <a href="https://github.com/xai-bjr/Hospital-Managemnt-System/blob/main/LICENSE">License</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

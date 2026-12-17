@@ -80,10 +80,17 @@ class Appointment(models.Model):
     reason = models.CharField(max_length=255, blank=True)
 
 class Invoice(models.Model):
+    PAYMENT_METHOD_CHOICES = [
+        ("Cash", "Cash at counter"),
+        ("Card at counter", "Card at counter"),
+        ("Cheque", "Cheque"),
+        ("Insurance settlement", "Insurance settlement"),
+    ]
+
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE)
     date_issued = models.DateTimeField(auto_now_add=True)
     is_paid = models.BooleanField(default=False)
-    payment_method = models.CharField(max_length=50, choices=[('Cash', 'Cash'), ('Card', 'Card'), ('Insurance', 'Insurance')], blank=True)
+    payment_method = models.CharField(max_length=50, choices=PAYMENT_METHOD_CHOICES, blank=True)
 
     def total_amount(self):
         return sum(item.cost for item in self.items.all())

@@ -8,7 +8,7 @@
     <thead>
         <tr>
             <th>Name</th>
-            <th>Age/Gender</th>
+            <th>Date of birth / Gender</th>
             <th>Contact</th>
             <th>Actions</th>
         </tr>
@@ -17,7 +17,7 @@
         {% for patient in patients %}
         <tr>
             <td>{{ patient.first_name }} {{ patient.last_name }}</td>
-            <td>{{ patient.age }} / {{ patient.gender }}</td>
+            <td>{{ patient.date_of_birth|date:"M d, Y"|default:"Not provided" }} / {{ patient.get_gender_display|default:"Not provided" }}</td>
             <td>{{ patient.contact_number }}</td>
             <td>
                 <a href="{% url 'patient_edit' patient.pk %}" class="btn btn-sm btn-warning">Edit</a>
