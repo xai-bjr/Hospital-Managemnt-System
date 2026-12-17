@@ -36,17 +36,27 @@ jobs:
       - name: Django system checks
         working-directory: him-lan
         run: python manage.py check
-      - name: Verify migration state
+      - name: Check model and migration files
         working-directory: him-lan
-        run: |
-          python manage.py makemigrations --check --dry-run
-          python manage.py migrate --check
+        run: python manage.py makemigrations --check --dry-run
       - name: Apply migrations
         working-directory: him-lan
         run: python manage.py migrate --noinput
+      - name: Verify all migrations are applied
+        working-directory: him-lan
+        run: python manage.py migrate --check
       - name: Provision permission groups
         working-directory: him-lan
         run: python manage.py setup_hims_roles
       - name: Run automated tests
         working-directory: him-lan
         run: python manage.py test --verbosity 2
+      - name: Verify migration rollback and re-application
+        working-directory: him-lan
+        run: |
+          python manage.py migrate patients 0002 --noinput
+          python manage.py migrate --noinput
+          python manage.py migrate --check
+          python manage.py setup_hims_roles
+      - name: Verify SQLite backup and restore utilities
+        run: python scripts/test_backup_restore.py

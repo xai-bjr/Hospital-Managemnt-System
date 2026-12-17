@@ -105,7 +105,9 @@ python manage.py setup_hims_roles
 python manage.py createsuperuser
 python manage.py check
 python manage.py makemigrations --check --dry-run
+python manage.py migrate --check
 python manage.py test
+python ../scripts/test_backup_restore.py
 python manage.py runserver
 ```
 
@@ -182,9 +184,10 @@ python manage.py makemigrations --check --dry-run
 python manage.py migrate --check
 python manage.py test
 python -m compileall -q .
+python ../scripts/test_backup_restore.py
 ```
 
-GitHub Actions runs Django checks, migration checks, the test suite and Python compilation on pushes and pull requests. CI tests use synthetic data only; they are not clinical validation or an external security assessment.
+GitHub Actions also performs migration rollback/re-application checks, role provisioning and the SQLite backup/restore smoke test. CI tests use synthetic records only; they are not clinical validation.
 
 ## Security and production readiness
 
