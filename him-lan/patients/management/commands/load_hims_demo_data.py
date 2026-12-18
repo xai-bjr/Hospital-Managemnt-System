@@ -49,16 +49,18 @@ class Command(BaseCommand):
                 actor=None,
             )
 
-        appointment_time = timezone.now() + timedelta(days=7)
-        Appointment.objects.get_or_create(
+        if not Appointment.objects.filter(
             patient=patient,
             doctor=doctor,
-            appointment_date=appointment_time,
-            defaults={
-                "status": Appointment.Status.SCHEDULED,
-                "reason": "Synthetic demo appointment only",
-            },
-        )
+            reason="Synthetic demo appointment only",
+        ).exists():
+            Appointment.objects.create(
+                patient=patient,
+                doctor=doctor,
+                appointment_date=timezone.now() + timedelta(days=7),
+                status=Appointment.Status.SCHEDULED,
+                reason="Synthetic demo appointment only",
+            )
 
         item, _ = SupplyItem.objects.get_or_create(
             item_code="DEMO-MASK-001",
