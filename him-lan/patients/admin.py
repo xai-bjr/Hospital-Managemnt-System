@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
-    Doctor, Invoice, InvoiceItem, Patient, VitalSign, Ward,
+    Doctor, Invoice, InvoiceItem, Patient, StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
 
@@ -181,6 +181,42 @@ class AdmissionTransferAdmin(admin.ModelAdmin):
     list_filter = ("from_ward", "to_ward", "occurred_at")
     search_fields = ("admission__patient__health_id", "reason")
     readonly_fields = tuple(field.name for field in AdmissionTransfer._meta.fields)
+    date_hierarchy = "occurred_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SupplyItem)
+class SupplyItemAdmin(admin.ModelAdmin):
+    list_display = ("item_code", "name", "category", "unit_of_measure", "reorder_level", "is_active")
+    list_filter = ("category", "is_active")
+    search_fields = ("item_code", "name")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(SupplyLot)
+class SupplyLotAdmin(admin.ModelAdmin):
+    list_display = ("item", "lot_code", "quantity_on_hand", "expiry_date", "storage_location")
+    list_filter = ("expiry_date", "item__category")
+    search_fields = ("item__item_code", "item__name", "lot_code")
+    readonly_fields = ("quantity_on_hand", "received_at", "created_at", "updated_at")
+    list_select_related = ("item",)
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = ("occurred_at", "lot", "movement_type", "quantity", "actor", "reference")
+    list_filter = ("movement_type", "occurred_at")
+    search_fields = ("lot__lot_code", "lot__item__item_code", "reference", "actor__username")
+    readonly_fields = tuple(field.name for field in StockMovement._meta.fields)
+    list_select_related = ("lot", "lot__item", "actor")
     date_hierarchy = "occurred_at"
 
     def has_add_permission(self, request):
