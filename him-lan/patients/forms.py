@@ -229,6 +229,8 @@ class StockMovementForm(forms.Form):
         choices=(
             (StockMovement.MovementType.RECEIPT, "Receive stock"),
             (StockMovement.MovementType.ISSUE, "Issue stock"),
+            (StockMovement.MovementType.ADJUSTMENT_IN, "Adjustment in"),
+            (StockMovement.MovementType.ADJUSTMENT_OUT, "Adjustment out / write-off"),
         ),
         widget=forms.Select(attrs={"class": "form-select"}),
     )
@@ -252,3 +254,14 @@ class StockMovementForm(forms.Form):
         self.fields["lot"].queryset = SupplyLot.objects.filter(
             item__is_active=True
         ).select_related("item").order_by("item__name", "expiry_date", "lot_code")
+
+    def clean(self):
+        cleaned = super().clean()
+        movement_type = cleaned.get("movement_type")
+        notes = cleaned.get("notes", "").strip()
+        if movement_type in {
+            StockMovement.MovementType.ADJUSTMENT_IN,
+            StockMovement.MovementType.ADJUSTMENT_OUT,
+        } and not notes:
+            self.add_error("notes", "Explain the reason for every stock adjustment.")
+        return cleaned
