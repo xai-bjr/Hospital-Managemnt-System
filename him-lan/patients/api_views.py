@@ -153,6 +153,16 @@ class AdmissionViewSet(AuditedStaffModelViewSet):
     serializer_class = AdmissionSerializer
     http_method_names = ["get", "post", "head", "options"]
     search_fields = ("patient__health_id", "patient__first_name", "patient__last_name", "bed__bed_number", "ward__name")
+
+    def create(self, request, *args, **kwargs):
+        input_serializer = self.get_serializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        with audit_context(request.user.pk, request.path):
+            admission = input_serializer.save()
+        output_serializer = AdmissionSerializer(
+            admission, context=self.get_serializer_context()
+        )
+        return Response(output_serializer.data, status=201)
     ordering_fields = ("admitted_at", "discharged_at", "status")
     ordering = ("-admitted_at",)
 
