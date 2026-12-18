@@ -757,14 +757,53 @@ class InventoryWorkflowTests(StaffTestCase):
         self.lot.refresh_from_db()
         self.assertEqual(self.lot.quantity_on_hand, 9)
 
-    def test_stock_movement_form_only_exposes_receipt_and_issue(self):
+    def test_stock_adjustments_require_explanatory_notes(self):
         from .forms import StockMovementForm
 
-        choices = {value for value, _label in StockMovementForm().fields["movement_type"].choices}
-        self.assertEqual(
-            choices,
-            {StockMovement.MovementType.RECEIPT, StockMovement.MovementType.ISSUE},
+        base_data = {
+            "lot": self.lot.pk,
+            "movement_type": StockMovement.MovementType.ADJUSTMENT_OUT,
+            "quantity": 1,
+            "reference": "DEMO-COUNT",
+            "notes": "",
+        }
+        form = StockMovementForm(data=base_data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("notes", form.errors)
+
+        base_data["notes"] = "Synthetic stock count correction"
+        form = StockMovementForm(data=base_data)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_expired_lot_cannot_be_issued_but_can_be_written_off(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .services import record_stock_movement
+
+        self.lot.expiry_date = timezone.localdate() - timedelta(days=1)
+        self.lot.save(update_fields=("expiry_date",))
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.RECEIPT,
+            quantity=4,
+            actor=self.staff,
         )
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.ISSUE,
+                quantity=1,
+                actor=self.staff,
+            )
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.ADJUSTMENT_OUT,
+            quantity=4,
+            actor=self.staff,
+            notes="Synthetic expired stock write-off",
+        )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 0)
 
     def test_demo_data_command_is_idempotent_and_synthetic(self):
         call_command("load_hims_demo_data")
