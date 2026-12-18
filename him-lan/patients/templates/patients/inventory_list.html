@@ -1,0 +1,99 @@
+{% extends 'patients/base.html' %}
+{% block title %}Stores & Supplies | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Stores &amp; supplies</h1>
+    <p class="text-muted mb-0">General non-drug supply inventory, batch balances and movement history.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if perms.patients.add_supplyitem %}<a class="btn btn-outline-primary" href="{% url 'supply_item_add' %}">Add item</a>{% endif %}
+    {% if perms.patients.add_supplylot %}<a class="btn btn-outline-primary" href="{% url 'supply_lot_add' %}">Add batch</a>{% endif %}
+    {% if perms.patients.add_stockmovement %}<a class="btn btn-primary" href="{% url 'stock_movement_add' %}">Receive / issue stock</a>{% endif %}
+  </div>
+</div>
+<div class="alert alert-warning" role="alert">
+  <strong>Inventory prototype only.</strong> This module tracks general supplies. It does not manage medicines, prescriptions, dispensing, device calibration or clinical decisions. Use fictional records only.
+</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <div class="text-muted small">Active catalogue items</div><div class="display-6 fw-semibold">{{ items|length }}</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <div class="text-muted small">Below reorder level</div><div class="display-6 fw-semibold">{{ low_stock_items|length }}</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <div class="text-muted small">Lots expiring / expired within 30 days</div><div class="display-6 fw-semibold">{{ expiring_lots|length }}</div>
+  </div></div></div>
+</div>
+<section class="card mb-4">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <h2 class="h5 mb-0">Supply catalogue</h2>
+    {% if request.user.is_staff %}<a class="small" href="{% url 'admin:patients_supplylot_changelist' %}">Manage batches</a>{% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Code</th><th>Item</th><th>Category</th><th>On hand</th><th>Reorder at</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <td class="text-nowrap">{{ item.item_code }}</td>
+            <td>{{ item.name }} <span class="text-muted small">/ {{ item.unit_of_measure }}</span></td>
+            <td>{{ item.get_category_display }}</td>
+            <td class="fw-semibold">{{ item.on_hand }}</td>
+            <td>{{ item.reorder_level }}</td>
+            <td>{% if item.is_low_stock %}<span class="badge text-bg-warning">Low stock</span>{% else %}<span class="badge text-bg-success">At / above threshold</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-4">No supply items yet. Add an item and a batch to start a synthetic stock test.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <section class="card h-100">
+      <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Expiry watch</h2></div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>Item / batch</th><th>Expiry</th><th>Qty</th></tr></thead>
+          <tbody>
+            {% for lot in expiring_lots %}
+              <tr>
+                <td>{{ lot.item.name }}<div class="small text-muted">{{ lot.lot_code }}</div></td>
+                <td>{% if lot.expiry_date < today %}<span class="text-danger fw-semibold">{{ lot.expiry_date }}</span>{% else %}{{ lot.expiry_date }}{% endif %}</td>
+                <td>{{ lot.quantity_on_hand }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="text-muted text-center py-3">No lots in the 30-day expiry window.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-6">
+    <section class="card h-100">
+      <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Recent stock movements</h2></div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>When</th><th>Item / batch</th><th>Movement</th><th>Qty</th></tr></thead>
+          <tbody>
+            {% for movement in recent_movements %}
+              <tr>
+                <td class="text-nowrap">{{ movement.occurred_at|date:"M d, H:i" }}</td>
+                <td>{{ movement.lot.item.name }}<div class="small text-muted">{{ movement.lot.lot_code }}</div></td>
+                <td>{{ movement.get_movement_type_display }}</td>
+                <td>{{ movement.quantity }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted text-center py-3">No stock movements recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
