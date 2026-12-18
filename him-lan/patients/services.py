@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .middleware import audit_context, current_audit_context
-from .models import Admission, AdmissionTransfer, Bed, Patient
+from .models import Admission, AdmissionTransfer, Bed, Patient, StockMovement, SupplyItem, SupplyLot
 
 
 def audit_service_actor(function):
@@ -124,3 +124,54 @@ def discharge_admission(*, admission, actor, discharge_summary=""):
     else:
         Bed.objects.filter(pk=admission.bed_id).update(is_occupied=False)
     return admission
+
+
+
+@transaction.atomic
+@audit_service_actor
+def record_stock_movement(
+    *, lot, movement_type, quantity, actor, reference="", notes=""
+):
+    """Record a receipt, issue, or controlled adjustment against one supply lot.
+
+    The lot row is locked on databases that support SELECT FOR UPDATE. A
+    database check constraint provides a second guard against negative stock.
+    Every stock change creates an immutable-in-the-UI ledger entry.
+    """
+    lot = SupplyLot.objects.select_for_update().select_related("item").get(pk=lot.pk)
+    item = SupplyItem.objects.select_for_update().get(pk=lot.item_id)
+
+    if not item.is_active:
+        raise ValidationError({"lot": "Stock movements are disabled for inactive supply items."})
+    if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
+        raise ValidationError({"quantity": "Enter a whole-number quantity of at least one."})
+
+    movement = StockMovement(
+        lot=lot,
+        movement_type=movement_type,
+        quantity=quantity,
+        reference=reference.strip(),
+        notes=notes.strip(),
+        actor=actor,
+    )
+    movement.full_clean()
+
+    outgoing_types = {
+        StockMovement.MovementType.ISSUE,
+        StockMovement.MovementType.ADJUSTMENT_OUT,
+    }
+    if movement_type in outgoing_types:
+        if quantity > lot.quantity_on_hand:
+            raise ValidationError({
+                "quantity": (
+                    f"Insufficient stock in lot {lot.lot_code}: "
+                    f"{lot.quantity_on_hand} {item.unit_of_measure} available."
+                )
+            })
+        lot.quantity_on_hand -= quantity
+    else:
+        lot.quantity_on_hand += quantity
+
+    lot.save(update_fields=("quantity_on_hand", "updated_at"))
+    movement.save()
+    return movement
