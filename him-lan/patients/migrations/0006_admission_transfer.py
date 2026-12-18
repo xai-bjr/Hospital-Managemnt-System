@@ -87,8 +87,8 @@ class Migration(migrations.Migration):
             model_name="admission",
             constraint=models.CheckConstraint(
                 condition=(
-                    models.Q(("status", "Admitted"), ("discharged_at__isnull", True))
-                    | models.Q(("status", "Discharged"), ("discharged_at__isnull", False))
+                    models.Q(("discharged_at__isnull", True), ("status", "Admitted"))
+                    | models.Q(("discharged_at__isnull", False), ("status", "Discharged"))
                 ),
                 name="adm_discharge_state_ok",
             ),
