@@ -1,7 +1,12 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Appointment, Patient
+from .models import (
+    Admission, AdmissionTransfer, Appointment, Bed, Department, Doctor,
+    Invoice, InvoiceItem, Patient, VitalSign, Ward,
+)
+from .services import admit_patient
 
 
 class PatientSerializer(serializers.ModelSerializer):
@@ -81,14 +86,6 @@ class AppointmentSerializer(serializers.ModelSerializer):
                 })
         return attrs
 
-
-from django.core.exceptions import ValidationError as DjangoValidationError
-
-from .models import (
-    Admission, AdmissionTransfer, Bed, Department, Doctor, Invoice, InvoiceItem,
-    VitalSign, Ward,
-)
-from .services import admit_patient
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
