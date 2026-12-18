@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Appointment, Bed, Department, Doctor, Patient, Ward
+from .models import Appointment, Bed, Department, Doctor, Patient, StockMovement, SupplyItem, SupplyLot, Ward
 
 
 class PatientForm(forms.ModelForm):
@@ -188,3 +188,67 @@ class DischargeForm(forms.Form):
         required=False,
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 4}),
     )
+
+
+
+class SupplyItemForm(forms.ModelForm):
+    class Meta:
+        model = SupplyItem
+        fields = ("name", "item_code", "category", "unit_of_measure", "reorder_level")
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "form-control"}),
+            "item_code": forms.TextInput(attrs={"class": "form-control"}),
+            "category": forms.Select(attrs={"class": "form-select"}),
+            "unit_of_measure": forms.TextInput(attrs={"class": "form-control"}),
+            "reorder_level": forms.NumberInput(attrs={"class": "form-control", "min": 0}),
+        }
+
+
+class SupplyLotForm(forms.ModelForm):
+    class Meta:
+        model = SupplyLot
+        fields = ("item", "lot_code", "expiry_date", "storage_location")
+        widgets = {
+            "item": forms.Select(attrs={"class": "form-select"}),
+            "lot_code": forms.TextInput(attrs={"class": "form-control"}),
+            "expiry_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "storage_location": forms.TextInput(attrs={"class": "form-control"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["item"].queryset = SupplyItem.objects.filter(is_active=True).order_by("name")
+
+
+class StockMovementForm(forms.Form):
+    lot = forms.ModelChoiceField(
+        queryset=SupplyLot.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    movement_type = forms.ChoiceField(
+        choices=(
+            (StockMovement.MovementType.RECEIPT, "Receive stock"),
+            (StockMovement.MovementType.ISSUE, "Issue stock"),
+        ),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    quantity = forms.IntegerField(
+        min_value=1,
+        widget=forms.NumberInput(attrs={"class": "form-control", "min": 1, "step": 1}),
+    )
+    reference = forms.CharField(
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    notes = forms.CharField(
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["lot"].queryset = SupplyLot.objects.filter(
+            item__is_active=True
+        ).select_related("item").order_by("item__name", "expiry_date", "lot_code")
