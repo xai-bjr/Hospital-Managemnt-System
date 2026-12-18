@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -7,13 +8,20 @@ from django.db import OperationalError, connection
 from django.db.models import Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from .decorators import staff_permission_required
 from .forms import (
     AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, PatientForm,
+    StockMovementForm, SupplyItemForm, SupplyLotForm,
 )
-from .models import Admission, Appointment, AuditEvent, Bed, Doctor, Invoice, Patient
-from .services import admit_patient, discharge_admission, transfer_admission
+from .models import (
+    Admission, Appointment, AuditEvent, Bed, Doctor, Invoice, Patient,
+    StockMovement, SupplyItem, SupplyLot,
+)
+from .services import (
+    admit_patient, discharge_admission, record_stock_movement, transfer_admission,
+)
 
 
 def health_live(request):
@@ -308,4 +316,92 @@ def admission_transfer(request, pk):
     return render(request, "patients/admission_action_form.html", {
         "form": form, "admission": admission, "action_title": "Transfer admission",
         "submit_label": "Confirm transfer",
+    })
+
+
+
+@staff_permission_required("patients.view_supplyitem")
+def inventory_list(request):
+    record_view_event(request, "patients.supplyitem", "inventory")
+    items = list(
+        SupplyItem.objects.filter(is_active=True).annotate(
+            on_hand=Sum("lots__quantity_on_hand")
+        ).order_by("name")
+    )
+    low_stock_items = []
+    for item in items:
+        item.on_hand = item.on_hand or 0
+        item.is_low_stock = item.reorder_level > 0 and item.on_hand <= item.reorder_level
+        if item.is_low_stock:
+            low_stock_items.append(item)
+
+    today = timezone.localdate()
+    expiring_lots = SupplyLot.objects.filter(
+        item__is_active=True,
+        quantity_on_hand__gt=0,
+        expiry_date__isnull=False,
+        expiry_date__lte=today + timedelta(days=30),
+    ).select_related("item").order_by("expiry_date")[:50]
+    recent_movements = StockMovement.objects.select_related(
+        "lot", "lot__item", "actor"
+    )[:25]
+    return render(request, "patients/inventory_list.html", {
+        "items": items,
+        "low_stock_items": low_stock_items,
+        "expiring_lots": expiring_lots,
+        "recent_movements": recent_movements,
+        "today": today,
+    })
+
+
+@staff_permission_required("patients.add_supplyitem")
+def supply_item_add(request):
+    form = SupplyItemForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Supply item created. Add a lot before recording stock.")
+        return redirect("inventory_list")
+    return render(request, "patients/inventory_form.html", {
+        "form": form, "page_title": "Add supply item", "submit_label": "Create item",
+    })
+
+
+@staff_permission_required("patients.add_supplylot")
+def supply_lot_add(request):
+    form = SupplyLotForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Supply lot created with zero stock. Record a receipt to increase stock.")
+        return redirect("inventory_list")
+    return render(request, "patients/inventory_form.html", {
+        "form": form, "page_title": "Add supply lot", "submit_label": "Create lot",
+    })
+
+
+@staff_permission_required("patients.add_stockmovement")
+def stock_movement_add(request):
+    form = StockMovementForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            record_stock_movement(
+                lot=form.cleaned_data["lot"],
+                movement_type=form.cleaned_data["movement_type"],
+                quantity=form.cleaned_data["quantity"],
+                reference=form.cleaned_data["reference"],
+                notes=form.cleaned_data["notes"],
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, "Stock movement recorded and inventory balance updated.")
+            return redirect("inventory_list")
+    return render(request, "patients/inventory_form.html", {
+        "form": form, "page_title": "Record stock movement",
+        "submit_label": "Record movement",
     })

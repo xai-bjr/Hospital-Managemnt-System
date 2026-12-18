@@ -472,3 +472,114 @@ class AdmissionTransfer(models.Model):
     def __str__(self):
         return f"{self.admission} — {self.from_bed} to {self.to_bed}"
 
+
+
+class SupplyItem(models.Model):
+    """Non-prescribing stock catalogue for general hospital supplies."""
+
+    class Category(models.TextChoices):
+        PPE = "PPE", "Personal protective equipment"
+        DRESSING = "Dressing", "Dressings and disposables"
+        EQUIPMENT = "Equipment", "Non-drug equipment"
+        CLEANING = "Cleaning", "Cleaning supplies"
+        GENERAL = "General", "General supplies"
+
+    name = models.CharField(max_length=120)
+    item_code = models.CharField(max_length=40, unique=True)
+    category = models.CharField(max_length=20, choices=Category.choices, default=Category.GENERAL)
+    unit_of_measure = models.CharField(max_length=24, help_text="For example: box, piece, pair, or pack.")
+    reorder_level = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        indexes = [
+            models.Index(fields=("is_active", "name"), name="supply_active_name_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(reorder_level__gte=0),
+                name="supply_reorder_nonnegative",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.item_code})"
+
+
+class SupplyLot(models.Model):
+    """A traceable batch of a general supply item."""
+
+    item = models.ForeignKey(SupplyItem, on_delete=models.PROTECT, related_name="lots")
+    lot_code = models.CharField(max_length=64)
+    expiry_date = models.DateField(null=True, blank=True)
+    quantity_on_hand = models.PositiveIntegerField(default=0)
+    storage_location = models.CharField(max_length=120, blank=True)
+    received_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("expiry_date", "lot_code")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("item", "lot_code"),
+                name="uniq_supply_lot_per_item",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity_on_hand__gte=0),
+                name="supply_lot_qty_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("expiry_date", "quantity_on_hand"), name="supply_lot_expiry_qty_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.item.item_code} · {self.lot_code}"
+
+
+class StockMovement(models.Model):
+    """Append-only stock ledger entries created through inventory services."""
+
+    class MovementType(models.TextChoices):
+        RECEIPT = "receipt", "Receipt"
+        ISSUE = "issue", "Issue"
+        ADJUSTMENT_IN = "adjust_in", "Adjustment in"
+        ADJUSTMENT_OUT = "adjust_out", "Adjustment out"
+
+    lot = models.ForeignKey(SupplyLot, on_delete=models.PROTECT, related_name="movements")
+    movement_type = models.CharField(max_length=16, choices=MovementType.choices)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    reference = models.CharField(max_length=100, blank=True)
+    notes = models.CharField(max_length=500, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hims_stock_movements",
+    )
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("-occurred_at", "-pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gte=1),
+                name="stock_movement_qty_positive",
+            )
+        ]
+        indexes = [
+            models.Index(fields=("lot", "occurred_at"), name="stock_lot_movement_date_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.quantity < 1:
+            raise ValidationError({"quantity": "Movement quantity must be at least one."})
+
+    def __str__(self):
+        return f"{self.get_movement_type_display()} · {self.lot} · {self.quantity}"

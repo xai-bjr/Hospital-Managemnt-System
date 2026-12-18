@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from .forms import AppointmentForm, PatientForm
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
-    Doctor, Invoice, InvoiceItem, Patient, VitalSign, Ward,
+    Doctor, Invoice, InvoiceItem, Patient, StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
 
@@ -22,6 +22,9 @@ PATIENT_PERMISSIONS = (
     "view_auditevent", "view_admission", "add_admission", "change_admission",
     "view_admissiontransfer", "view_vitalsign", "view_department", "view_doctor",
     "view_ward", "view_bed", "view_invoice",
+    "view_supplyitem", "add_supplyitem", "change_supplyitem",
+    "view_supplylot", "add_supplylot", "change_supplylot",
+    "view_stockmovement", "add_stockmovement",
 )
 
 
@@ -636,3 +639,220 @@ class AdmissionWorkflowTests(StaffTestCase):
         self.patient.is_active = False
         with self.assertRaises(DjangoValidationError):
             self.patient.save(update_fields=("is_active",))
+
+
+
+class InventoryWorkflowTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.item = SupplyItem.objects.create(
+            name="Demo examination gloves",
+            item_code="DEMO-GLOVE-01",
+            category=SupplyItem.Category.PPE,
+            unit_of_measure="box",
+            reorder_level=5,
+        )
+        self.lot = SupplyLot.objects.create(
+            item=self.item,
+            lot_code="DEMO-LOT-001",
+            storage_location="Demo store shelf A",
+        )
+
+    def test_receipt_and_issue_update_balance_and_keep_ledger(self):
+        from .services import record_stock_movement
+
+        receipt = record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.RECEIPT,
+            quantity=12,
+            actor=self.staff,
+            reference="DEMO-RECEIPT-001",
+        )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 12)
+        self.assertEqual(receipt.actor, self.staff)
+
+        issue = record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.ISSUE,
+            quantity=4,
+            actor=self.staff,
+            reference="DEMO-ISSUE-001",
+        )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 8)
+        self.assertEqual(
+            set(StockMovement.objects.filter(lot=self.lot).values_list("pk", flat=True)),
+            {receipt.pk, issue.pk},
+        )
+        self.assertTrue(AuditEvent.objects.filter(
+            actor=self.staff,
+            action="create",
+            model_label="patients.stockmovement",
+            object_pk=str(issue.pk),
+        ).exists())
+
+    def test_issue_cannot_reduce_stock_below_zero(self):
+        from .services import record_stock_movement
+
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.RECEIPT,
+            quantity=3,
+            actor=self.staff,
+        )
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.ISSUE,
+                quantity=4,
+                actor=self.staff,
+            )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 3)
+        self.assertEqual(StockMovement.objects.filter(lot=self.lot).count(), 1)
+
+    def test_inactive_item_rejects_stock_movement(self):
+        from .services import record_stock_movement
+
+        self.item.is_active = False
+        self.item.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.RECEIPT,
+                quantity=1,
+                actor=self.staff,
+            )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 0)
+
+    def test_inventory_page_shows_balance_and_low_stock_warning(self):
+        from .services import record_stock_movement
+
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.RECEIPT,
+            quantity=3,
+            actor=self.staff,
+        )
+        response = self.client.get(reverse("inventory_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Demo examination gloves")
+        self.assertContains(response, "Low stock")
+        self.assertEqual(response.context["items"][0].on_hand, 3)
+
+    def test_inventory_movement_web_form_records_receipt(self):
+        response = self.client.post(
+            reverse("stock_movement_add"),
+            {
+                "lot": self.lot.pk,
+                "movement_type": StockMovement.MovementType.RECEIPT,
+                "quantity": 9,
+                "reference": "DEMO-WEB-RECEIPT",
+                "notes": "Synthetic browser test",
+            },
+        )
+        self.assertRedirects(response, reverse("inventory_list"))
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 9)
+
+    def test_stock_adjustments_require_explanatory_notes(self):
+        from .forms import StockMovementForm
+
+        base_data = {
+            "lot": self.lot.pk,
+            "movement_type": StockMovement.MovementType.ADJUSTMENT_OUT,
+            "quantity": 1,
+            "reference": "DEMO-COUNT",
+            "notes": "",
+        }
+        form = StockMovementForm(data=base_data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("notes", form.errors)
+
+        base_data["notes"] = "Synthetic stock count correction"
+        form = StockMovementForm(data=base_data)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_service_rejects_adjustment_without_explanation(self):
+        from .services import record_stock_movement
+
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.ADJUSTMENT_IN,
+                quantity=2,
+                actor=self.staff,
+                notes="",
+            )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 0)
+        self.assertEqual(StockMovement.objects.filter(lot=self.lot).count(), 0)
+
+    def test_expired_lot_cannot_be_issued_but_can_be_written_off(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .services import record_stock_movement
+
+        self.lot.expiry_date = timezone.localdate() - timedelta(days=1)
+        self.lot.save(update_fields=("expiry_date",))
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.RECEIPT,
+            quantity=4,
+            actor=self.staff,
+        )
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.ISSUE,
+                quantity=1,
+                actor=self.staff,
+            )
+        record_stock_movement(
+            lot=self.lot,
+            movement_type=StockMovement.MovementType.ADJUSTMENT_OUT,
+            quantity=4,
+            actor=self.staff,
+            notes="Synthetic expired stock write-off",
+        )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 0)
+
+    def test_demo_data_command_is_idempotent_and_synthetic(self):
+        call_command("load_hims_demo_data")
+        call_command("load_hims_demo_data")
+        self.assertEqual(Patient.objects.filter(
+            first_name="Demo", last_name="Patient Alpha"
+        ).count(), 1)
+        self.assertEqual(Appointment.objects.filter(
+            reason="Synthetic demo appointment only"
+        ).count(), 1)
+        self.assertEqual(StockMovement.objects.filter(
+            reference="DEMO-INITIAL-RECEIPT"
+        ).count(), 1)
+        self.assertEqual(Admission.objects.filter(
+            patient__first_name="Demo",
+            patient__last_name="Patient Alpha",
+            status=Admission.Status.ADMITTED,
+        ).count(), 1)
+
+    def test_stores_role_is_provisioned_with_stock_permissions(self):
+        call_command("setup_hims_roles")
+        stores = Group.objects.get(name="HIMS Stores")
+        codenames = set(stores.permissions.values_list("codename", flat=True))
+        self.assertIn("view_supplyitem", codenames)
+        self.assertIn("add_supplylot", codenames)
+        self.assertIn("add_stockmovement", codenames)
+
+
+class InventoryAuthorizationTests(TestCase):
+    def test_staff_without_inventory_permission_is_denied(self):
+        user = get_user_model().objects.create_user(
+            username="no-inventory-permission",
+            password="test-only-password",
+            is_staff=True,
+        )
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(reverse("inventory_list")).status_code, 403)

@@ -28,6 +28,7 @@
         {% if perms.patients.view_patient %}<a href="{% url 'patient_list' %}">Patients</a>{% endif %}
         {% if perms.patients.view_appointment %}<a href="{% url 'appointment_list' %}">Appointments</a>{% endif %}
         {% if perms.patients.view_admission %}<a href="{% url 'admission_list' %}">Admissions &amp; beds</a>{% endif %}
+        {% if perms.patients.view_supplyitem %}<a href="{% url 'inventory_list' %}">Stores &amp; supplies</a>{% endif %}
         {% if request.user.is_staff %}<a href="{% url 'admin:index' %}">Administration</a>{% endif %}
         <a href="{% url 'about' %}">About this prototype</a>
       </nav>

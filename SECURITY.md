@@ -15,6 +15,7 @@ This repository is a development prototype. It is not approved for clinical use 
 - Patient deactivation preserves linked appointments, vital signs and invoices.
 - Basic duplicate-entry checks, unique bed labels, and exact doctor/time uniqueness for scheduled appointments.
 - Application-level audit events record selected page/API reads and selected model writes without storing patient field contents in event metadata.
+- General non-drug supply catalogue, lots and stock movements use dedicated model permissions; movement records are read-only in Django Admin and are created through the transactional service. A database constraint and service validation reject negative stock.
 - Audit records are read-only through Django Admin.
 - The secret key is required from the environment; `DEBUG` defaults to false; hosts and HTTPS settings are environment-controlled.
 - PostgreSQL can be selected explicitly and production mode requires PostgreSQL with `sslmode=verify-full` by default.
@@ -24,7 +25,7 @@ This repository is a development prototype. It is not approved for clinical use 
 
 - Permissions are model-wide. There is no row-, department-, facility-, branch-, tenant- or patient-level isolation. A user with `view_patient` can see all active patients in this prototype.
 - Group bundles are starter roles, not a complete policy engine. Every user assignment must be reviewed and approved by the operator.
-- The audit log is **not cryptographically immutable or tamper-proof**. A database administrator or process with direct database access can alter it. Coverage is selected, not comprehensive.
+- The audit log and stock movement ledger are application-level records, **not cryptographically immutable or tamper-proof**. A database administrator or process with direct database access can alter them. Coverage is selected, not comprehensive.
 - No MFA, SSO, external identity provider, privileged-access management, login throttling, managed secret rotation or centralized audit service is configured.
 - SQLite is for local development only. PostgreSQL support does not itself provide high availability, backups, network isolation or managed key storage.
 - Production TLS and database certificate verification depend on correctly supplied infrastructure, CA material, proxy configuration and environment values.

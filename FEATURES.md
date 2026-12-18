@@ -4,7 +4,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## Status summary
 
-**Partially implemented:** 1, 4 (interface only), 7, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (inventory interface only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
+**Partially implemented:** 1, 4 (interface only), 7, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (general supplies batches/expiry only; no pharmacy FEFO), 55 (low-stock indicator only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
 
 ## A. Patient registration and front desk (1–10)
 
@@ -75,9 +75,9 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## F. Pharmacy and inventory supply chain (53–62)
 
-53. **FEFO stock logic:** **Status: Partially implemented — Pharmacy inventory stock-summary contract only; no batch/FEFO, prescribing or dispensing workflow.** Prefer batches that expire first when dispensing eligible inventory.
+53. **FEFO stock logic:** **Status: Partially implemented — general non-drug supply batches and expiry watch only; no pharmacy catalogue, FEFO picking, prescribing or dispensing workflow.** Prefer batches that expire first when dispensing eligible inventory.
 54. **Controlled-substance vault:** **Status: Planned — not implemented.** Require authorization and retain auditable controlled-drug records.
-55. **Reorder-level triggers:** **Status: Planned — not implemented.** Generate purchasing alerts when stock reaches a configured threshold.
+55. **Reorder-level triggers:** **Status: Partially implemented — the general-supplies page flags items at or below a configured threshold; automated alerts, purchasing and replenishment workflows are not implemented.** Generate purchasing alerts when stock reaches a configured threshold.
 56. **Generic and brand substitute lookup:** **Status: Planned — not implemented.** Present approved alternatives for clinician or pharmacist review.
 57. **Unit-dose and ward sub-store tracking:** **Status: Planned — not implemented.** Track pharmacy stock by ward and care area.
 58. **Vendor management and purchase orders:** **Status: Planned — not implemented.** Compare suppliers and reconcile orders, receipts, and invoices.

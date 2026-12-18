@@ -36,6 +36,11 @@ ROLE_PERMISSIONS = {
         "admission": ("view",),
         "admissiontransfer": ("view",),
     },
+    "HIMS Stores": {
+        "supplyitem": ("view", "add", "change"),
+        "supplylot": ("view", "add", "change"),
+        "stockmovement": ("view", "add"),
+    },
     "HIMS Billing": {
         "patient": ("view",),
         "invoice": ("view", "add", "change"),

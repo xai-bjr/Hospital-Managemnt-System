@@ -17,4 +17,8 @@ urlpatterns = [
     path("admissions/<int:pk>/", views.admission_detail, name="admission_detail"),
     path("admissions/<int:pk>/discharge/", views.admission_discharge, name="admission_discharge"),
     path("admissions/<int:pk>/transfer/", views.admission_transfer, name="admission_transfer"),
+    path("inventory/", views.inventory_list, name="inventory_list"),
+    path("inventory/items/add/", views.supply_item_add, name="supply_item_add"),
+    path("inventory/lots/add/", views.supply_lot_add, name="supply_lot_add"),
+    path("inventory/movements/add/", views.stock_movement_add, name="stock_movement_add"),
 ]
