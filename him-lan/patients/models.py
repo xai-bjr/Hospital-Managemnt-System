@@ -148,14 +148,20 @@ class Patient(models.Model):
         """Persist the patient and keep the bed occupancy flag synchronized."""
         if not self.health_id:
             self.health_id = generate_health_id()
-        if self.pk and not self.is_active and Admission.objects.filter(
-            patient_id=self.pk, status=Admission.Status.ADMITTED
-        ).exists():
-            raise ValidationError(
-                "Discharge the active admission before deactivating this patient record."
-            )
         with transaction.atomic():
             previous_bed_id = None
+            if self.pk and not self.is_active:
+                # Serialize deactivation with admit_patient(), which locks this
+                # same patient row before checking activity and creating admission.
+                Patient.objects.select_for_update().filter(pk=self.pk).values_list(
+                    "pk", flat=True
+                ).first()
+                if Admission.objects.select_for_update().filter(
+                    patient_id=self.pk, status=Admission.Status.ADMITTED
+                ).exists():
+                    raise ValidationError(
+                        "Discharge the active admission before deactivating this patient record."
+                    )
             if self.pk:
                 previous_bed_id = (
                     Patient.objects.filter(pk=self.pk)
