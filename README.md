@@ -127,6 +127,7 @@ Initialize the application from `him-lan/`:
 cd him-lan
 python manage.py migrate
 python manage.py setup_hims_roles
+python manage.py load_hims_demo_data
 python manage.py createsuperuser
 python manage.py check
 python manage.py makemigrations --check --dry-run
@@ -242,6 +243,9 @@ Before any real deployment, a qualified team must select and secure a production
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── scripts/
+│   ├── setup_windows.ps1
+│   ├── run_windows.ps1
+│   └── test_windows.ps1
 └── him-lan/
     ├── manage.py
     ├── hims_project/
