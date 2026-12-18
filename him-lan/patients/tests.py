@@ -775,6 +775,21 @@ class InventoryWorkflowTests(StaffTestCase):
         form = StockMovementForm(data=base_data)
         self.assertTrue(form.is_valid(), form.errors)
 
+    def test_service_rejects_adjustment_without_explanation(self):
+        from .services import record_stock_movement
+
+        with self.assertRaises(ValidationError):
+            record_stock_movement(
+                lot=self.lot,
+                movement_type=StockMovement.MovementType.ADJUSTMENT_IN,
+                quantity=2,
+                actor=self.staff,
+                notes="",
+            )
+        self.lot.refresh_from_db()
+        self.assertEqual(self.lot.quantity_on_hand, 0)
+        self.assertEqual(StockMovement.objects.filter(lot=self.lot).count(), 0)
+
     def test_expired_lot_cannot_be_issued_but_can_be_written_off(self):
         from datetime import timedelta
         from django.utils import timezone
