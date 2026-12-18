@@ -1,32 +1,46 @@
 {% extends 'patients/base.html' %}
+{% block title %}Patient directory | HIMS{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2>Patient Directory</h2>
-    <a href="{% url 'patient_add' %}" class="btn btn-success">Add Patient</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+  <div><h1 class="h3 mb-1">Patient directory</h1><p class="text-muted mb-0">Active prototype records only.</p></div>
+  {% if perms.patients.add_patient %}<a href="{% url 'patient_add' %}" class="btn btn-primary">Register patient</a>{% endif %}
 </div>
-<table class="table table-striped table-hover bg-white border">
-    <thead>
-        <tr>
-            <th>Name</th>
-            <th>Date of birth / Gender</th>
-            <th>Contact</th>
-            <th>Actions</th>
-        </tr>
-    </thead>
-    <tbody>
+<form method="get" class="row g-2 mb-3" role="search">
+  <div class="col-sm-8 col-lg-5"><label class="visually-hidden" for="patient-search">Search patients</label>
+    <input id="patient-search" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search health ID, name or contact">
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Search</button></div>
+  {% if query %}<div class="col-auto"><a class="btn btn-outline-secondary" href="{% url 'patient_list' %}">Clear</a></div>{% endif %}
+</form>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Health ID</th><th>Name</th><th>Date of birth / gender</th><th>Contact</th><th>Assigned bed</th><th>Actions</th></tr></thead>
+      <tbody>
         {% for patient in patients %}
         <tr>
-            <td>{{ patient.first_name }} {{ patient.last_name }}</td>
-            <td>{{ patient.date_of_birth|date:"M d, Y"|default:"Not provided" }} / {{ patient.get_gender_display|default:"Not provided" }}</td>
-            <td>{{ patient.contact_number }}</td>
-            <td>
-                <a href="{% url 'patient_edit' patient.pk %}" class="btn btn-sm btn-warning">Edit</a>
-                <a href="{% url 'patient_delete' patient.pk %}" class="btn btn-sm btn-danger">Delete</a>
-            </td>
+          <td class="text-nowrap">{{ patient.health_id }}</td>
+          <td>{{ patient.first_name }} {{ patient.last_name }}</td>
+          <td>{{ patient.date_of_birth|date:"M d, Y"|default:"Not provided" }} / {{ patient.get_gender_display|default:"Not provided" }}</td>
+          <td>{{ patient.contact_number|default:"Not provided" }}</td>
+          <td>{{ patient.assigned_bed|default:"Unassigned" }}</td>
+          <td class="text-nowrap">
+            {% if perms.patients.change_patient %}<a href="{% url 'patient_edit' patient.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>{% endif %}
+            {% if perms.patients.deactivate_patient %}<a href="{% url 'patient_delete' patient.pk %}" class="btn btn-sm btn-outline-danger">Deactivate</a>{% endif %}
+          </td>
         </tr>
-        {% empty %}
-        <tr><td colspan="4" class="text-center">No patients found.</td></tr>
-        {% endfor %}
-    </tbody>
-</table>
+        {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No active patient records found.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="card-footer d-flex justify-content-between align-items-center" aria-label="Patient pages">
+    <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="btn-group">
+      {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+      {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
 {% endblock %}

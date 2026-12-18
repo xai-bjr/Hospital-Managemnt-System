@@ -1,0 +1,50 @@
+{% extends 'patients/base.html' %}
+{% block title %}Admission #{{ admission.pk }} | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Admission #{{ admission.pk }}</h1><p class="text-muted mb-0">{{ admission.patient.first_name }} {{ admission.patient.last_name }} · {{ admission.patient.health_id }}</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if admission.status == 'Admitted' and perms.patients.change_admission %}
+      <a class="btn btn-outline-primary" href="{% url 'admission_transfer' admission.pk %}">Transfer bed</a>
+      <a class="btn btn-primary" href="{% url 'admission_discharge' admission.pk %}">Discharge</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'admission_list' %}">Back to admissions</a>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <section class="card mb-3"><div class="card-header bg-white"><h2 class="h5 mb-0">Admission record</h2></div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Status</dt><dd class="col-sm-8">{{ admission.get_status_display }}</dd>
+          <dt class="col-sm-4">Ward / bed</dt><dd class="col-sm-8">{{ admission.ward.name }} / {{ admission.bed.bed_number }}</dd>
+          <dt class="col-sm-4">Attending doctor</dt><dd class="col-sm-8">{{ admission.attending_doctor|default:"Not assigned" }}</dd>
+          <dt class="col-sm-4">Admission time</dt><dd class="col-sm-8">{{ admission.admitted_at|date:"d M Y, H:i" }}</dd>
+          <dt class="col-sm-4">Admission reason</dt><dd class="col-sm-8">{{ admission.reason|default:"Not recorded"|linebreaksbr }}</dd>
+          <dt class="col-sm-4">Created by</dt><dd class="col-sm-8">{{ admission.admitted_by|default:"System / unknown" }}</dd>
+          {% if admission.discharged_at %}
+            <dt class="col-sm-4">Discharged</dt><dd class="col-sm-8">{{ admission.discharged_at|date:"d M Y, H:i" }}</dd>
+            <dt class="col-sm-4">Discharge summary</dt><dd class="col-sm-8">{{ admission.discharge_summary|default:"Not recorded"|linebreaksbr }}</dd>
+            <dt class="col-sm-4">Discharged by</dt><dd class="col-sm-8">{{ admission.discharged_by|default:"Unknown" }}</dd>
+          {% endif %}
+        </dl>
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="card"><div class="card-header bg-white"><h2 class="h5 mb-0">Bed transfer history</h2></div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>From</th><th>To</th><th>When</th></tr></thead>
+        <tbody>
+        {% for transfer in transfers %}
+          <tr><td>{{ transfer.from_ward.name }} / {{ transfer.from_bed.bed_number }}</td><td>{{ transfer.to_ward.name }} / {{ transfer.to_bed.bed_number }}</td><td>{{ transfer.occurred_at|date:"d M, H:i" }}</td></tr>
+          <tr><td colspan="3" class="small text-muted">Reason: {{ transfer.reason }} · By: {{ transfer.performed_by|default:"Unknown" }}</td></tr>
+        {% empty %}
+          <tr><td colspan="3" class="text-center text-muted py-3">No transfers recorded.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+from rest_framework.permissions import DjangoModelPermissions
+
+
+class HIMSModelPermissions(DjangoModelPermissions):
+    """Require active staff and explicit model permissions, including custom actions."""
+
+    perms_map = {
+        "GET": ["%(app_label)s.view_%(model_name)s"],
+        "OPTIONS": ["%(app_label)s.view_%(model_name)s"],
+        "HEAD": ["%(app_label)s.view_%(model_name)s"],
+        "POST": ["%(app_label)s.add_%(model_name)s"],
+        "PUT": ["%(app_label)s.change_%(model_name)s"],
+        "PATCH": ["%(app_label)s.change_%(model_name)s"],
+        "DELETE": [],
+    }
+
+    def get_required_permissions(self, method, model_cls):
+        if getattr(self, "_view_action", None) in {"discharge", "transfer"}:
+            method = "PATCH"
+        return super().get_required_permissions(method, model_cls)
+
+    def has_permission(self, request, view):
+        self._view_action = getattr(view, "action", None)
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user.is_staff
+            and super().has_permission(request, view)
+        )

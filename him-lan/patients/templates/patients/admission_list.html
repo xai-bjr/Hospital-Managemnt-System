@@ -1,0 +1,38 @@
+{% extends 'patients/base.html' %}
+{% block title %}Admissions | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Inpatient admissions</h1><p class="text-muted mb-0">Bed assignment, transfer history and discharge tracking.</p></div>
+  {% if perms.patients.add_admission %}<a class="btn btn-primary" href="{% url 'admission_add' %}">Admit patient</a>{% endif %}
+</div>
+<div class="alert alert-warning">Prototype workflow only. This page is not a clinical assessment or discharge decision tool. Use synthetic data only.</div>
+<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+  <div><label for="status" class="form-label">Status</label><select class="form-select" name="status" id="status">
+    <option value="" {% if not selected_status %}selected{% endif %}>All admissions</option>
+    {% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></div>
+  <button class="btn btn-outline-primary" type="submit">Filter</button>
+</form>
+<section class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Admission</th><th>Patient</th><th>Ward / bed</th><th>Attending doctor</th><th>Admitted</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for admission in admissions %}
+        <tr>
+          <td>#{{ admission.pk }}</td>
+          <td><strong>{{ admission.patient.first_name }} {{ admission.patient.last_name }}</strong><div class="small text-muted">{{ admission.patient.health_id }}</div></td>
+          <td>{{ admission.ward.name }} / {{ admission.bed.bed_number }}</td>
+          <td>{{ admission.attending_doctor|default:"Not assigned" }}</td>
+          <td>{{ admission.admitted_at|date:"d M Y, H:i" }}</td>
+          <td><span class="badge {% if admission.status == 'Admitted' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ admission.get_status_display }}</span></td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'admission_detail' admission.pk %}">Open</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">No admissions match this filter.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

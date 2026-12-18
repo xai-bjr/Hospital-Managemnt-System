@@ -1,0 +1,1 @@
+"""Explicit integration boundaries; no external provider is enabled by default."""

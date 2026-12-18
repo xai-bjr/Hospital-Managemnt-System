@@ -1,0 +1,79 @@
+from django.contrib.auth.models import Group, Permission
+from django.core.management.base import BaseCommand
+
+
+ROLE_PERMISSIONS = {
+    "HIMS Administrators": {
+        "department": ("view", "add", "change"),
+        "ward": ("view", "add", "change"),
+        "bed": ("view", "add", "change"),
+        "doctor": ("view", "add", "change"),
+        "patient": ("view", "add", "change", "deactivate"),
+        "vitalsign": ("view", "add", "change"),
+        "appointment": ("view", "add", "change"),
+        "admission": ("view", "add", "change"),
+        "admissiontransfer": ("view",),
+        "invoice": ("view", "add", "change"),
+        "invoiceitem": ("view", "add", "change"),
+        "auditevent": ("view",),
+    },
+    "HIMS Front Desk": {
+        "department": ("view",),
+        "ward": ("view",),
+        "bed": ("view",),
+        "doctor": ("view",),
+        "patient": ("view", "add", "change", "deactivate"),
+        "appointment": ("view", "add", "change"),
+        "admission": ("view", "add", "change"),
+        "admissiontransfer": ("view",),
+    },
+    "HIMS Clinicians": {
+        "department": ("view",),
+        "doctor": ("view",),
+        "patient": ("view",),
+        "vitalsign": ("view", "add", "change"),
+        "appointment": ("view",),
+        "admission": ("view",),
+        "admissiontransfer": ("view",),
+    },
+    "HIMS Billing": {
+        "patient": ("view",),
+        "invoice": ("view", "add", "change"),
+        "invoiceitem": ("view", "add", "change"),
+    },
+}
+
+
+class Command(BaseCommand):
+    help = "Create standard HIMS permission groups without assigning users."
+
+    def handle(self, *args, **options):
+        created_count = 0
+        for group_name, model_rules in ROLE_PERMISSIONS.items():
+            group, created = Group.objects.get_or_create(name=group_name)
+            permissions = []
+            for model_name, actions in model_rules.items():
+                for action in actions:
+                    codename = (
+                        "deactivate_patient"
+                        if action == "deactivate" and model_name == "patient"
+                        else f"{action}_{model_name}"
+                    )
+                    permission = Permission.objects.filter(
+                        content_type__app_label="patients",
+                        codename=codename,
+                    ).first()
+                    if permission:
+                        permissions.append(permission)
+                    else:
+                        self.stderr.write(
+                            self.style.WARNING(f"Permission not found yet: {codename}")
+                        )
+            group.permissions.set(permissions)
+            created_count += int(created)
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"{'Created' if created else 'Updated'} {group_name}: {len(permissions)} permissions"
+                )
+            )
+        self.stdout.write(self.style.SUCCESS(f"Role setup complete; {created_count} group(s) created."))

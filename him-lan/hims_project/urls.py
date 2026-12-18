@@ -1,53 +1,39 @@
 from django.contrib import admin
-from django.urls import path
+from django.contrib.auth import views as auth_views
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
 from patients import views
+from patients.api_views import (
+    AdmissionViewSet, AppointmentViewSet, BedViewSet, DepartmentViewSet,
+    DoctorViewSet, InvoiceViewSet, PatientViewSet, VitalSignViewSet, WardViewSet,
+)
+from patients.auth_forms import StaffAuthenticationForm
 
+api_router = DefaultRouter()
+api_router.register("patients", PatientViewSet, basename="api-patient")
+api_router.register("appointments", AppointmentViewSet, basename="api-appointment")
+api_router.register("admissions", AdmissionViewSet, basename="api-admission")
+api_router.register("vital-signs", VitalSignViewSet, basename="api-vital-sign")
+api_router.register("departments", DepartmentViewSet, basename="api-department")
+api_router.register("doctors", DoctorViewSet, basename="api-doctor")
+api_router.register("wards", WardViewSet, basename="api-ward")
+api_router.register("beds", BedViewSet, basename="api-bed")
+api_router.register("invoices", InvoiceViewSet, basename="api-invoice")
 
 urlpatterns = [
-    # Admin
     path("admin/", admin.site.urls),
-
-    # Dashboard
-    path("", views.dashboard, name="dashboard"),
-    path("about/", views.about, name="about"),
-
-    # Patients
     path(
-        "patients/",
-        views.patient_list,
-        name="patient_list",
+        "accounts/login/",
+        auth_views.LoginView.as_view(
+            template_name="registration/login.html",
+            authentication_form=StaffAuthenticationForm,
+        ),
+        name="login",
     ),
-
-    path(
-        "patients/add/",
-        views.patient_add,
-        name="patient_add",
-    ),
-
-    path(
-        "patients/<int:pk>/edit/",
-        views.patient_edit,
-        name="patient_edit",
-    ),
-
-    path(
-        "patients/<int:pk>/delete/",
-        views.patient_delete,
-        name="patient_delete",
-    ),
-
-    # Patient 3D viewer
-    path(
-        "patients/<int:pk>/webgl/",
-        views.webgl_viewer,
-        name="webgl_viewer",
-    ),
-
-    # Discharge document
-    path(
-        "patients/<int:pk>/discharge/",
-        views.discharge_pdf,
-        name="discharge_pdf",
-    ),
+    path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("health/live/", views.health_live, name="health_live"),
+    path("health/ready/", views.health_ready, name="health_ready"),
+    path("api/v1/", include(api_router.urls)),
+    path("", include("patients.urls")),
 ]
