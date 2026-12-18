@@ -16,11 +16,11 @@ Write-Host "Repository: $RepoRoot"
 
 if (-not (Test-Path $VenvPython)) {
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3.12 -c "import sys; print(sys.version)"
-        if ($LASTEXITCODE -ne 0) {
+        $SupportsVersion = & py -3 -c "import sys; print(sys.version_info >= (3, 12))"
+        if ($SupportsVersion -ne "True") {
             throw "Python 3.12 or newer is required. Install Python 3.12+ and rerun this script."
         }
-        & py -3.12 -m venv (Join-Path $RepoRoot ".venv")
+        & py -3 -m venv (Join-Path $RepoRoot ".venv")
     }
     elseif (Get-Command python -ErrorAction SilentlyContinue) {
         $SupportsVersion = & python -c "import sys; print(sys.version_info >= (3, 12))"
@@ -33,6 +33,11 @@ if (-not (Test-Path $VenvPython)) {
         throw "Python was not found. Install Python 3.12+ and enable the Python launcher or PATH entry."
     }
     if ($LASTEXITCODE -ne 0) { throw "Could not create the Python virtual environment." }
+}
+
+$VenvSupportsVersion = & $VenvPython -c "import sys; print(sys.version_info >= (3, 12))"
+if ($VenvSupportsVersion -ne "True") {
+    throw "The existing .venv does not use Python 3.12+. Remove the .venv folder and rerun setup."
 }
 
 Write-Host "Installing Python dependencies..." -ForegroundColor Cyan
