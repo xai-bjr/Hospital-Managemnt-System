@@ -20,6 +20,8 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Basic invoice line items using `Decimal`, and staff-recorded in-person/insurer settlement options.
 - Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds and read-only invoices, with per-resource search, ordering and pagination.
 - Inpatient admission, bed transfer and discharge pages and API actions. The shared service layer applies database transactions, prevents duplicate active admissions/bed assignments, updates bed occupancy and retains transfer/discharge history. A data migration converts legacy active patient bed assignments to admissions.
+- General non-drug supplies inventory with a catalogue, batch/lot and expiry tracking, low-stock indicators, receive/issue/adjustment ledger service, non-negative stock guard and a dedicated HIMS Stores role. This is not a pharmacy or medication-management system.
+- Repeatable synthetic demo-data command (`python manage.py load_hims_demo_data`) and Windows PowerShell setup, run and test scripts for local device testing.
 - Application-level access/change events for selected patient, appointment, vital-sign and invoice writes, plus protected-page/API reads. Audit events are read-only through Django Admin.
 - Public liveness/readiness endpoints, SQLite and PostgreSQL database configuration, CI tests and local Docker development configuration.
 - Explicit provider Protocols for future registry, laboratory, imaging, messaging, pharmacy-stock, operating-room resource, ambulance, staff-roster and insurance/claims adapters. No external providers are connected.
@@ -35,14 +37,14 @@ Patient and appointment pages require authentication **and** the appropriate Dja
 | HIMS Clinicians | Patient and admission read access, vital-sign entry and appointment read access |
 | HIMS Billing | Patient read access and invoice management |
 
-The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
+The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
 
 ## Not implemented / intentionally disabled
 
 - No diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support.
 - No real patient processing or approved clinical workflow.
 - No national registry connector, live laboratory analyzer, PACS/DICOM, telemedicine, messaging, HL7 or FHIR provider integration.
-- No nursing dashboard, medication administration record, e-prescribing, OT, emergency triage, blood-bank or pharmacy system. The ADT workflow is only an administrative prototype and is not clinically validated.
+- No nursing dashboard, medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
 - No patient mobile application, patient-facing API, reminder delivery, family portal or online payments.
 - No online card, wallet, UPI, EMI or gateway processing. Only staff-recorded settlement after in-person cash, card-terminal or cheque transactions, or insurer settlement. Never enter card numbers, CVV values, PINs or wallet credentials.
 - Scan uploads are disabled in the web form and Django Admin. A legacy model field remains for compatibility but is not a safe upload/download workflow.
@@ -56,6 +58,27 @@ The command creates/updates groups but does **not** create users, set users as s
 ## Quick start (Windows, macOS or Linux)
 
 Requirements: Python 3.12+ and pip.
+
+### Fast local setup on Windows
+
+After downloading the repository ZIP or cloning it, open PowerShell in the repository folder and run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\\scripts\\setup_windows.ps1
+```
+
+The script creates a local `.venv`, installs packages, creates `.env` only when it is missing, runs migrations, provisions standard roles, loads fictional demo records, checks migrations and runs the test suite. It then offers to create a local administrator account. Existing `.env` files are preserved.
+
+Start the application:
+
+```powershell
+.\\scripts\\run_windows.ps1
+```
+
+Open <http://127.0.0.1:8000/>. Stop the server with Ctrl+C. Run the local verification suite later with ` .\\scripts\\test_windows.ps1` (remove the leading space when copying). The development server binds to this computer only; it is not intended for LAN or Internet access.
+
+### Manual setup
 
 Clone the repository and create a virtual environment:
 
