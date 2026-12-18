@@ -161,6 +161,12 @@ def record_stock_movement(
         StockMovement.MovementType.ADJUSTMENT_OUT,
     }
     if movement_type in outgoing_types:
+        if (
+            movement_type == StockMovement.MovementType.ISSUE
+            and lot.expiry_date
+            and lot.expiry_date < timezone.localdate()
+        ):
+            raise ValidationError({"lot": "Expired lots cannot be issued. Use a documented write-off adjustment."})
         if quantity > lot.quantity_on_hand:
             raise ValidationError({
                 "quantity": (
