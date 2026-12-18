@@ -145,6 +145,11 @@ def record_stock_movement(
         raise ValidationError({"lot": "Stock movements are disabled for inactive supply items."})
     if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
         raise ValidationError({"quantity": "Enter a whole-number quantity of at least one."})
+    if movement_type in {
+        StockMovement.MovementType.ADJUSTMENT_IN,
+        StockMovement.MovementType.ADJUSTMENT_OUT,
+    } and not notes.strip():
+        raise ValidationError({"notes": "Explain the reason for every stock adjustment."})
 
     movement = StockMovement(
         lot=lot,
