@@ -18,7 +18,21 @@ docker compose exec web python manage.py createsuperuser
 
 Open <http://127.0.0.1:8000/>. Do not expose this Compose service to the public Internet. Use fictional records only.
 
-### PostgreSQL-backed staging/production configuration
+### Windows local device test
+
+For a Windows 10/11 development machine with Python 3.12 or newer:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\\scripts\\setup_windows.ps1
+.\\scripts\\run_windows.ps1
+```
+
+The setup script creates an isolated `.venv`, installs dependencies, creates a random local Django secret only when `.env` does not exist, applies migrations, provisions permission groups, adds clearly labelled synthetic demo records, and runs Django/migration/test checks. It then offers to create a local administrator. Existing `.env` files are never overwritten.
+
+The run script binds the development server to `127.0.0.1:8000`. Use ` .\\scripts\\test_windows.ps1` (without the leading space) to repeat the automated checks later. These scripts are for local software testing only; do not change the bind address to expose the Django development server to a LAN or the Internet. Use only synthetic records.
+
+## PostgreSQL-backed staging/production configuration
 
 The settings file supports both SQLite and PostgreSQL. PostgreSQL configuration is selected by `DJANGO_DB_ENGINE=postgresql`; it is not inferred from the presence of credentials.
 
