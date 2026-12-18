@@ -148,6 +148,12 @@ class Patient(models.Model):
         """Persist the patient and keep the bed occupancy flag synchronized."""
         if not self.health_id:
             self.health_id = generate_health_id()
+        if self.pk and not self.is_active and Admission.objects.filter(
+            patient_id=self.pk, status=Admission.Status.ADMITTED
+        ).exists():
+            raise ValidationError(
+                "Discharge the active admission before deactivating this patient record."
+            )
         with transaction.atomic():
             previous_bed_id = None
             if self.pk:
@@ -339,3 +345,124 @@ class AuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M:%S} {self.action} {self.model_label}#{self.object_pk}"
+
+class Admission(models.Model):
+    class Status(models.TextChoices):
+        ADMITTED = "Admitted", "Admitted"
+        DISCHARGED = "Discharged", "Discharged"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="admissions"
+    )
+    ward = models.ForeignKey(Ward, on_delete=models.PROTECT, related_name="admissions")
+    bed = models.ForeignKey(Bed, on_delete=models.PROTECT, related_name="admissions")
+    attending_doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="admissions",
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.ADMITTED, db_index=True
+    )
+    reason = models.TextField(blank=True)
+    admitted_at = models.DateTimeField(default=timezone.now, db_index=True)
+    discharged_at = models.DateTimeField(null=True, blank=True)
+    discharge_summary = models.TextField(blank=True)
+    admitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="hims_admissions_created",
+    )
+    discharged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="hims_admissions_discharged",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-admitted_at", "-pk")
+        indexes = [
+            models.Index(fields=("status", "admitted_at"), name="admission_status_date_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("patient",),
+                condition=Q(status="Admitted"),
+                name="uniq_active_admission_patient",
+            ),
+            models.UniqueConstraint(
+                fields=("bed",),
+                condition=Q(status="Admitted"),
+                name="uniq_active_admission_bed",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Admitted", discharged_at__isnull=True)
+                    | Q(status="Discharged", discharged_at__isnull=False)
+                ),
+                name="adm_discharge_state_ok",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and self.status == self.Status.ADMITTED:
+            if not self.patient.is_active:
+                errors["patient"] = "Inactive patient records cannot have an active admission."
+        if self.ward_id and self.bed_id and self.bed.ward_id != self.ward_id:
+            errors["bed"] = "The selected bed does not belong to the selected ward."
+        if self.status == self.Status.ADMITTED and self.discharged_at:
+            errors["discharged_at"] = "An active admission cannot have a discharge timestamp."
+        if self.status == self.Status.DISCHARGED and not self.discharged_at:
+            errors["discharged_at"] = "A discharged admission must have a discharge timestamp."
+        if self.status == self.Status.ADMITTED and self.bed_id and self.patient_id:
+            if self.bed.is_occupied and self.patient.assigned_bed_id != self.bed_id:
+                errors["bed"] = "The selected bed is already occupied."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Admission #{self.pk} — {self.patient} — {self.status}"
+
+
+class AdmissionTransfer(models.Model):
+    admission = models.ForeignKey(
+        Admission, on_delete=models.PROTECT, related_name="transfers"
+    )
+    from_ward = models.ForeignKey(
+        Ward, on_delete=models.PROTECT, related_name="transfers_from"
+    )
+    from_bed = models.ForeignKey(
+        Bed, on_delete=models.PROTECT, related_name="transfers_from"
+    )
+    to_ward = models.ForeignKey(
+        Ward, on_delete=models.PROTECT, related_name="transfers_to"
+    )
+    to_bed = models.ForeignKey(
+        Bed, on_delete=models.PROTECT, related_name="transfers_to"
+    )
+    reason = models.CharField(max_length=500)
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="hims_bed_transfers",
+    )
+
+    class Meta:
+        ordering = ("-occurred_at", "-pk")
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.from_bed_id and self.from_ward_id and self.from_bed.ward_id != self.from_ward_id:
+            errors["from_bed"] = "The source bed must belong to the source ward."
+        if self.to_bed_id and self.to_ward_id and self.to_bed.ward_id != self.to_ward_id:
+            errors["to_bed"] = "The destination bed must belong to the destination ward."
+        if self.from_bed_id and self.to_bed_id and self.from_bed_id == self.to_bed_id:
+            errors["to_bed"] = "The destination bed must differ from the source bed."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"{self.admission} — {self.from_bed} to {self.to_bed}"
+

@@ -3,13 +3,23 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from patients.api_views import AppointmentViewSet, PatientViewSet
-from patients.auth_forms import StaffAuthenticationForm
 from patients import views
+from patients.api_views import (
+    AdmissionViewSet, AppointmentViewSet, BedViewSet, DepartmentViewSet,
+    DoctorViewSet, InvoiceViewSet, PatientViewSet, VitalSignViewSet, WardViewSet,
+)
+from patients.auth_forms import StaffAuthenticationForm
 
 api_router = DefaultRouter()
 api_router.register("patients", PatientViewSet, basename="api-patient")
 api_router.register("appointments", AppointmentViewSet, basename="api-appointment")
+api_router.register("admissions", AdmissionViewSet, basename="api-admission")
+api_router.register("vital-signs", VitalSignViewSet, basename="api-vital-sign")
+api_router.register("departments", DepartmentViewSet, basename="api-department")
+api_router.register("doctors", DoctorViewSet, basename="api-doctor")
+api_router.register("wards", WardViewSet, basename="api-ward")
+api_router.register("beds", BedViewSet, basename="api-bed")
+api_router.register("invoices", InvoiceViewSet, basename="api-invoice")
 
 urlpatterns = [
     path("admin/", admin.site.urls),

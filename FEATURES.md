@@ -36,8 +36,8 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## C. Inpatient department and ward management (23–34)
 
-23. **Interactive bed and ward map:** **Status: Partially implemented — dashboard occupancy counters and bed assignment tracking; no interactive map or admission/transfer engine.** View occupied, vacant, reserved, and cleaning-pending beds.
-24. **Admission, discharge, and transfer (ADT):** **Status: Planned — not implemented.** Coordinate admissions and patient transfers.
+23. **Interactive bed and ward map:** **Status: Partially implemented — dashboard occupancy counters and bed assignment tracking are present; the ADT workflow now reserves/releases beds and records transfers, but there is no interactive ward map or cleaning/reservation state model.** View occupied, vacant, reserved, and cleaning-pending beds.
+24. **Admission, discharge, and transfer (ADT):** **Status: Partially implemented — staff UI and REST API support admission to an available bed, transfer with history, and discharge with bed release; database constraints prevent duplicate active admissions and the migration converts legacy active bed assignments. This is an administrative prototype, not a clinically validated ADT system.** Coordinate admissions and patient transfers.
 25. **Nursing station dashboard:** **Status: Planned — not implemented.** Organize medication, observations, and fluid-balance tasks.
 26. **Electronic medication administration record (eMAR):** **Status: Planned — not implemented.** Support medication checks, including the five rights.
 27. **ICU and critical-care flowsheets:** **Status: Planned — not implemented.** Record high-frequency observations and device data.

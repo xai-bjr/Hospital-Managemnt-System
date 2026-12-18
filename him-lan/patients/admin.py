@@ -1,23 +1,31 @@
 from django.contrib import admin, messages
 
 from .models import (
-    Appointment, AuditEvent, Bed, Department, Doctor, Invoice, InvoiceItem,
-    Patient, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
+    Doctor, Invoice, InvoiceItem, Patient, VitalSign, Ward,
 )
 
 
 @admin.action(description="Deactivate selected patients and release their beds")
 def deactivate_patients(modeladmin, request, queryset):
     count = 0
+    skipped_active_admissions = 0
     for patient in queryset.filter(is_active=True).iterator():
+        if Admission.objects.filter(
+            patient=patient, status=Admission.Status.ADMITTED
+        ).exists():
+            skipped_active_admissions += 1
+            continue
         patient.is_active = False
         patient.assigned_bed = None
         patient.save(update_fields=("is_active", "assigned_bed"))
         count += 1
     modeladmin.message_user(
         request,
-        f"{count} patient record(s) deactivated; historical records were retained.",
-        messages.SUCCESS,
+        f"{count} patient record(s) deactivated; "
+        f"{skipped_active_admissions} active admission(s) skipped. "
+        "Discharge active admissions before deactivation.",
+        messages.WARNING if skipped_active_admissions else messages.SUCCESS,
     )
 
 
@@ -72,7 +80,7 @@ class PatientAdmin(admin.ModelAdmin):
     )
     list_filter = ("is_active", "gender", "blood_group")
     search_fields = ("health_id", "first_name", "last_name", "contact_number")
-    readonly_fields = ("health_id", "admission_date")
+    readonly_fields = ("health_id", "admission_date", "assigned_bed")
     exclude = ("scan_file_3d",)
     actions = (deactivate_patients,)
     list_select_related = ("assigned_bed",)
@@ -146,3 +154,40 @@ class AuditEventAdmin(admin.ModelAdmin):
 admin.site.site_header = "Hospital Information System — Staff Administration"
 admin.site.site_title = "HIMS Administration"
 admin.site.index_title = "Manage prototype records"
+
+
+@admin.register(Admission)
+class AdmissionAdmin(admin.ModelAdmin):
+    list_display = ("id", "patient", "ward", "bed", "status", "admitted_at", "discharged_at")
+    list_filter = ("status", "ward", "admitted_at")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient", "ward", "bed", "attending_doctor")
+    readonly_fields = tuple(field.name for field in Admission._meta.fields)
+    date_hierarchy = "admitted_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AdmissionTransfer)
+class AdmissionTransferAdmin(admin.ModelAdmin):
+    list_display = ("admission", "from_ward", "from_bed", "to_ward", "to_bed", "occurred_at")
+    list_filter = ("from_ward", "to_ward", "occurred_at")
+    search_fields = ("admission__patient__health_id", "reason")
+    readonly_fields = tuple(field.name for field in AdmissionTransfer._meta.fields)
+    date_hierarchy = "occurred_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

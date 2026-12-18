@@ -68,7 +68,8 @@
       <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Bed availability</h2></div>
       <div class="card-body">
         <p><strong>{{ occupied_beds }}</strong> occupied · <strong>{{ available_beds }}</strong> available</p>
-        <p class="small text-muted">{{ bed_occupancy_rate }}% of registered beds are marked occupied. These are administrative counters, not an admission workflow.</p>
+        <p class="small text-muted">{{ bed_occupancy_rate }}% of configured beds are occupied. Active admissions: <strong>{{ active_admissions }}</strong>.</p>
+        {% if perms.patients.view_admission %}<a class="btn btn-sm btn-outline-primary mt-2" href="{% url 'admission_list' %}">Open admissions</a>{% endif %}
         <div style="height:220px"><canvas id="bedChart" role="img" aria-label="Occupied and available bed counts"></canvas></div>
         <a class="btn btn-sm btn-outline-secondary mt-3" href="{% url 'admin:patients_bed_changelist' %}">Manage beds</a>
       </div>

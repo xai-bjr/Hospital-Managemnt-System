@@ -11,6 +11,8 @@ ROLE_PERMISSIONS = {
         "patient": ("view", "add", "change", "deactivate"),
         "vitalsign": ("view", "add", "change"),
         "appointment": ("view", "add", "change"),
+        "admission": ("view", "add", "change"),
+        "admissiontransfer": ("view",),
         "invoice": ("view", "add", "change"),
         "invoiceitem": ("view", "add", "change"),
         "auditevent": ("view",),
@@ -22,6 +24,8 @@ ROLE_PERMISSIONS = {
         "doctor": ("view",),
         "patient": ("view", "add", "change", "deactivate"),
         "appointment": ("view", "add", "change"),
+        "admission": ("view", "add", "change"),
+        "admissiontransfer": ("view",),
     },
     "HIMS Clinicians": {
         "department": ("view",),
@@ -29,6 +33,8 @@ ROLE_PERMISSIONS = {
         "patient": ("view",),
         "vitalsign": ("view", "add", "change"),
         "appointment": ("view",),
+        "admission": ("view",),
+        "admissiontransfer": ("view",),
     },
     "HIMS Billing": {
         "patient": ("view",),

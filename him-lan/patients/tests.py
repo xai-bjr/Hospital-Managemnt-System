@@ -11,15 +11,17 @@ from rest_framework.test import APIClient
 
 from .forms import AppointmentForm, PatientForm
 from .models import (
-    Appointment, AuditEvent, Bed, Department, Doctor, Invoice,
-    InvoiceItem, Patient, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
+    Doctor, Invoice, InvoiceItem, Patient, VitalSign, Ward,
 )
 
 
 PATIENT_PERMISSIONS = (
     "view_patient", "add_patient", "change_patient", "deactivate_patient",
     "view_appointment", "add_appointment", "change_appointment",
-    "view_auditevent",
+    "view_auditevent", "view_admission", "add_admission", "change_admission",
+    "view_admissiontransfer", "view_vitalsign", "view_department", "view_doctor",
+    "view_ward", "view_bed", "view_invoice",
 )
 
 
@@ -49,7 +51,7 @@ class PatientWorkflowTests(StaffTestCase):
     def test_patient_form_uses_current_fields_and_hides_scan_upload(self):
         form = PatientForm()
         self.assertIn("date_of_birth", form.fields)
-        self.assertIn("assigned_bed", form.fields)
+        self.assertNotIn("assigned_bed", form.fields)
         self.assertNotIn("age", form.fields)
         self.assertNotIn("medical_history", form.fields)
         self.assertNotIn("scan_file_3d", form.fields)
@@ -426,3 +428,211 @@ class IntegrationBoundaryTests(TestCase):
 
         with self.assertRaises(IntegrationNotConfigured):
             require_provider(None, "Laboratory")
+
+
+class AdmissionWorkflowTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Morgan", last_name="Inpatient"
+        )
+        self.ward_a = Ward.objects.create(
+            name="Ward North", ward_type=Ward.WardType.GENERAL, capacity=2
+        )
+        self.ward_b = Ward.objects.create(
+            name="Ward South", ward_type=Ward.WardType.GENERAL, capacity=2
+        )
+        self.bed_a = Bed.objects.create(ward=self.ward_a, bed_number="A-01")
+        self.bed_b = Bed.objects.create(ward=self.ward_b, bed_number="B-01")
+
+    def test_admit_assigns_bed_and_creates_audited_admission(self):
+        from .services import admit_patient
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff,
+            reason="Synthetic administrative test",
+        )
+        self.patient.refresh_from_db()
+        self.bed_a.refresh_from_db()
+        self.assertEqual(admission.status, Admission.Status.ADMITTED)
+        self.assertEqual(self.patient.assigned_bed_id, self.bed_a.pk)
+        self.assertTrue(self.bed_a.is_occupied)
+        self.assertTrue(AuditEvent.objects.filter(
+            actor=self.staff, model_label="patients.admission",
+            object_pk=str(admission.pk), action="create",
+        ).exists())
+
+    def test_transfer_releases_old_bed_and_retains_transfer_history(self):
+        from .services import admit_patient, transfer_admission
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff, reason="Test"
+        )
+        transfer_admission(
+            admission=admission, new_bed=self.bed_b, actor=self.staff,
+            reason="Synthetic bed relocation",
+        )
+        self.patient.refresh_from_db()
+        self.bed_a.refresh_from_db()
+        self.bed_b.refresh_from_db()
+        admission.refresh_from_db()
+        self.assertEqual(admission.bed_id, self.bed_b.pk)
+        self.assertEqual(admission.ward_id, self.ward_b.pk)
+        self.assertEqual(self.patient.assigned_bed_id, self.bed_b.pk)
+        self.assertFalse(self.bed_a.is_occupied)
+        self.assertTrue(self.bed_b.is_occupied)
+        transfer = AdmissionTransfer.objects.get(admission=admission)
+        self.assertEqual(transfer.from_bed_id, self.bed_a.pk)
+        self.assertEqual(transfer.to_bed_id, self.bed_b.pk)
+
+    def test_discharge_releases_bed_but_retains_admission(self):
+        from .services import admit_patient, discharge_admission
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff, reason="Test"
+        )
+        discharge_admission(
+            admission=admission, actor=self.staff,
+            discharge_summary="Synthetic test closure",
+        )
+        admission.refresh_from_db()
+        self.patient.refresh_from_db()
+        self.bed_a.refresh_from_db()
+        self.assertEqual(admission.status, Admission.Status.DISCHARGED)
+        self.assertIsNotNone(admission.discharged_at)
+        self.assertIsNone(self.patient.assigned_bed_id)
+        self.assertFalse(self.bed_a.is_occupied)
+        self.assertTrue(Admission.objects.filter(pk=admission.pk).exists())
+
+    def test_second_active_admission_for_same_patient_is_rejected(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .services import admit_patient
+
+        admit_patient(patient=self.patient, bed=self.bed_a, actor=self.staff)
+        with self.assertRaises(DjangoValidationError):
+            admit_patient(patient=self.patient, bed=self.bed_b, actor=self.staff)
+
+    def test_occupied_bed_cannot_be_assigned_to_another_patient(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .services import admit_patient
+
+        admit_patient(patient=self.patient, bed=self.bed_a, actor=self.staff)
+        other = Patient.objects.create(first_name="Casey", last_name="Second")
+        with self.assertRaises(DjangoValidationError):
+            admit_patient(patient=other, bed=self.bed_a, actor=self.staff)
+
+    def test_database_constraints_prevent_duplicate_active_admissions(self):
+        from django.db import IntegrityError, transaction
+
+        Admission.objects.create(
+            patient=self.patient, ward=self.ward_a, bed=self.bed_a,
+            admitted_by=self.staff,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Admission.objects.create(
+                    patient=self.patient, ward=self.ward_a, bed=self.bed_b,
+                    admitted_by=self.staff,
+                )
+
+    def test_admission_api_supports_admit_transfer_discharge(self):
+        create = self.api_client.post(
+            reverse("api-admission-list"),
+            {"patient": self.patient.pk, "bed": self.bed_a.pk, "reason": "Synthetic API test"},
+            format="json",
+        )
+        self.assertEqual(create.status_code, 201, create.data)
+        admission_id = create.data["id"]
+
+        moved = self.api_client.post(
+            reverse("api-admission-transfer", args=[admission_id]),
+            {"bed": self.bed_b.pk, "reason": "Synthetic API transfer"},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertEqual(moved.data["bed"], self.bed_b.pk)
+
+        discharged = self.api_client.post(
+            reverse("api-admission-discharge", args=[admission_id]),
+            {"discharge_summary": "Synthetic API discharge"},
+            format="json",
+        )
+        self.assertEqual(discharged.status_code, 200, discharged.data)
+        self.assertEqual(discharged.data["status"], Admission.Status.DISCHARGED)
+        self.assertIsNotNone(discharged.data["discharged_at"])
+
+        self.patient.refresh_from_db()
+        self.bed_a.refresh_from_db()
+        self.bed_b.refresh_from_db()
+        self.assertIsNone(self.patient.assigned_bed_id)
+        self.assertFalse(self.bed_a.is_occupied)
+        self.assertFalse(self.bed_b.is_occupied)
+
+    def test_admission_api_does_not_allow_direct_delete_or_raw_update(self):
+        from .services import admit_patient
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff
+        )
+        delete = self.api_client.delete(
+            reverse("api-admission-detail", args=[admission.pk])
+        )
+        update = self.api_client.patch(
+            reverse("api-admission-detail", args=[admission.pk]),
+            {"status": Admission.Status.DISCHARGED},
+            format="json",
+        )
+        self.assertEqual(delete.status_code, 405)
+        self.assertEqual(update.status_code, 405)
+
+    def test_admission_api_actions_require_change_permission(self):
+        from django.contrib.auth import get_user_model
+        from .services import admit_patient
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff
+        )
+        user = get_user_model().objects.create_user(
+            username="read-only-admission", password="test-only-password", is_staff=True
+        )
+        user.user_permissions.add(Permission.objects.get(
+            content_type__app_label="patients", codename="view_admission"
+        ))
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.post(
+            reverse("api-admission-discharge", args=[admission.pk]),
+            {"discharge_summary": "Not authorized"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        admission.refresh_from_db()
+        self.assertEqual(admission.status, Admission.Status.ADMITTED)
+
+
+    def test_patient_cannot_be_deactivated_while_admission_is_active(self):
+        from .services import admit_patient
+
+        admission = admit_patient(
+            patient=self.patient, bed=self.bed_a, actor=self.staff, reason="Test"
+        )
+        response = self.client.post(
+            reverse("patient_delete", args=[self.patient.pk])
+        )
+        self.assertRedirects(response, reverse("admission_list"))
+        self.patient.refresh_from_db()
+        self.bed_a.refresh_from_db()
+        admission.refresh_from_db()
+        self.assertTrue(self.patient.is_active)
+        self.assertEqual(self.patient.assigned_bed_id, self.bed_a.pk)
+        self.assertTrue(self.bed_a.is_occupied)
+        self.assertEqual(admission.status, Admission.Status.ADMITTED)
+
+    def test_model_rejects_direct_deactivation_of_active_admission(self):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from .services import admit_patient
+
+        admit_patient(patient=self.patient, bed=self.bed_a, actor=self.staff)
+        self.patient.is_active = False
+        with self.assertRaises(DjangoValidationError):
+            self.patient.save(update_fields=("is_active",))

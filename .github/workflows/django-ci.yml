@@ -67,6 +67,8 @@ jobs:
         working-directory: him-lan
         env:
           DJANGO_DEBUG: "False"
+          DJANGO_DB_ENGINE: postgresql
+          DJANGO_DB_SSLMODE: verify-full
           DJANGO_ALLOWED_HOSTS: example.test
           DJANGO_CSRF_TRUSTED_ORIGINS: https://example.test
           DJANGO_SECURE_SSL_REDIRECT: "True"

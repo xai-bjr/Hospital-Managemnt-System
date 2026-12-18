@@ -2,7 +2,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from .middleware import current_audit_context
-from .models import Appointment, AuditEvent, Invoice, InvoiceItem, Patient, VitalSign
+from .models import Admission, AdmissionTransfer, Appointment, AuditEvent, Invoice, InvoiceItem, Patient, VitalSign
 
 
 def create_audit_event(instance, action, *, using):
@@ -40,4 +40,14 @@ def audit_invoice_save(sender, instance, created, using, **kwargs):
 
 @receiver(post_save, sender=InvoiceItem)
 def audit_invoice_item_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=Admission)
+def audit_admission_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=AdmissionTransfer)
+def audit_admission_transfer_save(sender, instance, created, using, **kwargs):
     create_audit_event(instance, "create" if created else "update", using=using)

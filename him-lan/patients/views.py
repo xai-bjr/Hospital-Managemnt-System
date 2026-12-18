@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, connection
 from django.db.models import Q, Sum
@@ -8,8 +9,11 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
-from .forms import AppointmentForm, PatientForm
-from .models import Appointment, AuditEvent, Bed, Doctor, Invoice, Patient
+from .forms import (
+    AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, PatientForm,
+)
+from .models import Admission, Appointment, AuditEvent, Bed, Doctor, Invoice, Patient
+from .services import admit_patient, discharge_admission, transfer_admission
 
 
 def health_live(request):
@@ -56,6 +60,7 @@ def dashboard(request):
     )
     context = {
         "total_patients": Patient.objects.filter(is_active=True).count(),
+        "active_admissions": Admission.objects.filter(status=Admission.Status.ADMITTED).count(),
         "active_doctors": Doctor.objects.filter(is_available=True).count(),
         "pending_appointments": Appointment.objects.filter(
             status=Appointment.Status.SCHEDULED
@@ -129,6 +134,14 @@ def patient_delete(request, pk):
     patient = get_object_or_404(Patient, pk=pk, is_active=True)
     record_view_event(request, "patients.patient", patient.pk)
     if request.method == "POST":
+        if Admission.objects.filter(
+            patient=patient, status=Admission.Status.ADMITTED
+        ).exists():
+            messages.error(
+                request,
+                "Discharge the active admission before deactivating this patient record.",
+            )
+            return redirect("admission_list")
         patient.is_active = False
         patient.assigned_bed = None
         patient.save(update_fields=("is_active", "assigned_bed"))
@@ -185,3 +198,114 @@ def appointment_edit(request, pk):
         "patients/appointment_form.html",
         {"form": form, "appointment": appointment},
     )
+
+
+@staff_permission_required("patients.view_admission")
+def admission_list(request):
+    record_view_event(request, "patients.admission", "list")
+    selected_status = request.GET.get("status", Admission.Status.ADMITTED)
+    admissions = Admission.objects.select_related(
+        "patient", "ward", "bed", "attending_doctor"
+    )
+    valid_statuses = {choice[0] for choice in Admission.Status.choices}
+    if selected_status in valid_statuses:
+        admissions = admissions.filter(status=selected_status)
+    else:
+        selected_status = ""
+    return render(request, "patients/admission_list.html", {
+        "admissions": admissions[:100],
+        "selected_status": selected_status,
+        "status_choices": Admission.Status.choices,
+    })
+
+
+@staff_permission_required("patients.add_admission")
+def admission_add(request):
+    form = AdmissionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            admission = admit_patient(
+                patient=form.cleaned_data["patient"],
+                bed=form.cleaned_data["bed"],
+                attending_doctor=form.cleaned_data.get("attending_doctor"),
+                reason=form.cleaned_data.get("reason", ""),
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, f"Admission #{admission.pk} created.")
+            return redirect("admission_detail", pk=admission.pk)
+    return render(request, "patients/admission_form.html", {"form": form})
+
+
+@staff_permission_required("patients.view_admission")
+def admission_detail(request, pk):
+    admission = get_object_or_404(
+        Admission.objects.select_related(
+            "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
+        ).prefetch_related("transfers"),
+        pk=pk,
+    )
+    record_view_event(request, "patients.admission", admission.pk)
+    return render(request, "patients/admission_detail.html", {
+        "admission": admission,
+        "transfers": admission.transfers.select_related(
+            "from_ward", "from_bed", "to_ward", "to_bed", "performed_by"
+        ),
+    })
+
+
+@staff_permission_required("patients.change_admission")
+def admission_discharge(request, pk):
+    admission = get_object_or_404(Admission, pk=pk)
+    form = DischargeForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            discharge_admission(
+                admission=admission,
+                actor=request.user,
+                discharge_summary=form.cleaned_data.get("discharge_summary", ""),
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, "Admission discharged and bed released.")
+            return redirect("admission_detail", pk=admission.pk)
+    return render(request, "patients/admission_action_form.html", {
+        "form": form, "admission": admission, "action_title": "Discharge admission",
+        "submit_label": "Confirm discharge",
+    })
+
+
+@staff_permission_required("patients.change_admission")
+def admission_transfer(request, pk):
+    admission = get_object_or_404(Admission, pk=pk)
+    form = BedTransferForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            transfer_admission(
+                admission=admission,
+                new_bed=form.cleaned_data["bed"],
+                reason=form.cleaned_data["reason"],
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, "Patient transferred and previous bed released.")
+            return redirect("admission_detail", pk=admission.pk)
+    return render(request, "patients/admission_action_form.html", {
+        "form": form, "admission": admission, "action_title": "Transfer admission",
+        "submit_label": "Confirm transfer",
+    })

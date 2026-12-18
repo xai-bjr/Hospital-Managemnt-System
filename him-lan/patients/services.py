@@ -1,0 +1,126 @@
+"""Transactional inpatient admission, transfer and discharge operations."""
+from functools import wraps
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from .middleware import audit_context, current_audit_context
+from .models import Admission, AdmissionTransfer, Bed, Patient
+
+
+def audit_service_actor(function):
+    """Preserve request audit context or supply the explicit service actor."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        current_actor, request_path = current_audit_context()
+        actor = kwargs.get("actor")
+        if current_actor is not None or actor is None:
+            return function(*args, **kwargs)
+        with audit_context(actor.pk, request_path):
+            return function(*args, **kwargs)
+    return wrapper
+
+
+@transaction.atomic
+@audit_service_actor
+def admit_patient(*, patient, bed, actor, attending_doctor=None, reason=""):
+    """Admit one active patient to one available bed."""
+    patient = Patient.objects.select_for_update().get(pk=patient.pk)
+    bed = Bed.objects.select_for_update().select_related("ward").get(pk=bed.pk)
+
+    if not patient.is_active:
+        raise ValidationError({"patient": "Inactive patient records cannot be admitted."})
+    if Admission.objects.select_for_update().filter(
+        patient=patient, status=Admission.Status.ADMITTED
+    ).exists():
+        raise ValidationError({"patient": "This patient already has an active admission."})
+    if bed.is_occupied and patient.assigned_bed_id != bed.pk:
+        raise ValidationError({"bed": "This bed is already occupied."})
+    if patient.assigned_bed_id and patient.assigned_bed_id != bed.pk:
+        raise ValidationError({
+            "patient": "The patient already has a bed assignment. Resolve it before creating an admission."
+        })
+
+    admission = Admission(
+        patient=patient,
+        ward=bed.ward,
+        bed=bed,
+        attending_doctor=attending_doctor,
+        reason=reason.strip(),
+        admitted_by=actor,
+    )
+    admission.full_clean()
+    admission.save()
+
+    if patient.assigned_bed_id != bed.pk:
+        patient.assigned_bed = bed
+        patient.save(update_fields=("assigned_bed",))
+    return admission
+
+
+@transaction.atomic
+@audit_service_actor
+def transfer_admission(*, admission, new_bed, actor, reason):
+    """Move an active admission and retain a transfer history record."""
+    admission = Admission.objects.select_for_update().select_related(
+        "patient", "ward", "bed"
+    ).get(pk=admission.pk)
+    new_bed = Bed.objects.select_for_update().select_related("ward").get(pk=new_bed.pk)
+
+    if admission.status != Admission.Status.ADMITTED:
+        raise ValidationError({"admission": "Only active admissions can be transferred."})
+    if new_bed.pk == admission.bed_id:
+        raise ValidationError({"bed": "The patient is already assigned to this bed."})
+    if new_bed.is_occupied:
+        raise ValidationError({"bed": "The selected bed is already occupied."})
+
+    transfer = AdmissionTransfer(
+        admission=admission,
+        from_ward=admission.ward,
+        from_bed=admission.bed,
+        to_ward=new_bed.ward,
+        to_bed=new_bed,
+        performed_by=actor,
+        reason=reason.strip(),
+    )
+    transfer.full_clean()
+    transfer.save()
+
+    admission.ward = new_bed.ward
+    admission.bed = new_bed
+    admission.full_clean()
+    admission.save(update_fields=("ward", "bed", "updated_at"))
+
+    patient = Patient.objects.select_for_update().get(pk=admission.patient_id)
+    patient.assigned_bed = new_bed
+    patient.save(update_fields=("assigned_bed",))
+    return admission
+
+
+@transaction.atomic
+@audit_service_actor
+def discharge_admission(*, admission, actor, discharge_summary=""):
+    """Discharge an active admission and release its bed without deleting history."""
+    admission = Admission.objects.select_for_update().select_related(
+        "patient", "bed"
+    ).get(pk=admission.pk)
+    if admission.status != Admission.Status.ADMITTED:
+        raise ValidationError({"admission": "This admission has already been discharged."})
+
+    admission.status = Admission.Status.DISCHARGED
+    admission.discharged_at = timezone.now()
+    admission.discharge_summary = discharge_summary.strip()
+    admission.discharged_by = actor
+    admission.full_clean()
+    admission.save(update_fields=(
+        "status", "discharged_at", "discharge_summary", "discharged_by", "updated_at"
+    ))
+
+    patient = Patient.objects.select_for_update().get(pk=admission.patient_id)
+    if patient.assigned_bed_id == admission.bed_id:
+        patient.assigned_bed = None
+        patient.save(update_fields=("assigned_bed",))
+    else:
+        Bed.objects.filter(pk=admission.bed_id).update(is_occupied=False)
+    return admission

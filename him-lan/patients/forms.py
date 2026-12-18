@@ -12,7 +12,7 @@ class PatientForm(forms.ModelForm):
         fields = (
             "first_name", "last_name", "date_of_birth", "gender", "blood_group",
             "contact_number", "emergency_contact", "address", "insurance_provider",
-            "insurance_policy_number", "allergies", "assigned_bed",
+            "insurance_policy_number", "allergies",
         )
         widgets = {
             "first_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "given-name"}),
@@ -26,18 +26,10 @@ class PatientForm(forms.ModelForm):
             "insurance_provider": forms.TextInput(attrs={"class": "form-control"}),
             "insurance_policy_number": forms.TextInput(attrs={"class": "form-control"}),
             "allergies": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
-            "assigned_bed": forms.Select(attrs={"class": "form-select"}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        available_beds = Bed.objects.filter(is_occupied=False)
-        if self.instance and self.instance.pk and self.instance.assigned_bed_id:
-            available_beds = Bed.objects.filter(
-                Q(is_occupied=False) | Q(pk=self.instance.assigned_bed_id)
-            )
-        self.fields["assigned_bed"].queryset = available_beds.select_related("ward")
-        self.fields["assigned_bed"].required = False
 
     def clean_date_of_birth(self):
         date_of_birth = self.cleaned_data.get("date_of_birth")
@@ -140,3 +132,59 @@ class BedForm(forms.ModelForm):
     class Meta:
         model = Bed
         fields = ("ward", "bed_number")
+
+
+class AdmissionForm(forms.Form):
+    patient = forms.ModelChoiceField(
+        queryset=Patient.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    bed = forms.ModelChoiceField(
+        queryset=Bed.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    attending_doctor = forms.ModelChoiceField(
+        queryset=Doctor.objects.none(),
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    reason = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["patient"].queryset = Patient.objects.filter(
+            is_active=True, assigned_bed__isnull=True
+        ).order_by("last_name", "first_name")
+        self.fields["bed"].queryset = Bed.objects.filter(
+            is_occupied=False
+        ).select_related("ward").order_by("ward__name", "bed_number")
+        self.fields["attending_doctor"].queryset = Doctor.objects.filter(
+            is_available=True
+        ).order_by("last_name", "first_name")
+
+
+class BedTransferForm(forms.Form):
+    bed = forms.ModelChoiceField(
+        queryset=Bed.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    reason = forms.CharField(
+        max_length=500,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["bed"].queryset = Bed.objects.filter(
+            is_occupied=False
+        ).select_related("ward").order_by("ward__name", "bed_number")
+
+
+class DischargeForm(forms.Form):
+    discharge_summary = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 4}),
+    )
