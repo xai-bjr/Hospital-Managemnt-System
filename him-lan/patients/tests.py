@@ -766,6 +766,24 @@ class InventoryWorkflowTests(StaffTestCase):
             {StockMovement.MovementType.RECEIPT, StockMovement.MovementType.ISSUE},
         )
 
+    def test_demo_data_command_is_idempotent_and_synthetic(self):
+        call_command("load_hims_demo_data")
+        call_command("load_hims_demo_data")
+        self.assertEqual(Patient.objects.filter(
+            first_name="Demo", last_name="Patient Alpha"
+        ).count(), 1)
+        self.assertEqual(Appointment.objects.filter(
+            reason="Synthetic demo appointment only"
+        ).count(), 1)
+        self.assertEqual(StockMovement.objects.filter(
+            reference="DEMO-INITIAL-RECEIPT"
+        ).count(), 1)
+        self.assertEqual(Admission.objects.filter(
+            patient__first_name="Demo",
+            patient__last_name="Patient Alpha",
+            status=Admission.Status.ADMITTED,
+        ).count(), 1)
+
     def test_stores_role_is_provisioned_with_stock_permissions(self):
         call_command("setup_hims_roles")
         stores = Group.objects.get(name="HIMS Stores")
