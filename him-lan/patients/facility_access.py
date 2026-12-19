@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .middleware import audit_context, current_audit_context
-from .models import FacilityBranch, Patient, StaffFacilityScope
+from .models import Patient, StaffFacilityScope
 
 
 def facility_scope_enforced():
@@ -60,64 +60,6 @@ def _audit_actor(actor):
     if current_actor is None and actor is not None:
         return audit_context(actor.pk, request_path)
     return audit_context(current_actor, request_path)
-
-
-@transaction.atomic
-def grant_staff_facility_scope(*, user, actor, branch=None, department=None, is_global=False):
-    if not actor.is_staff:
-        raise ValidationError("Only staff can grant facility access.")
-    if not user.is_staff or not user.is_active:
-        raise ValidationError("Facility access can only be granted to active staff accounts.")
-    if is_global:
-        if branch or department:
-            raise ValidationError("A global scope cannot also specify a branch or department.")
-        scope, created = StaffFacilityScope.objects.get_or_create(
-            user=user, is_global=True,
-            defaults={"granted_by": actor, "branch": None, "department": None},
-        )
-    else:
-        if branch is None:
-            raise ValidationError({"branch": "Select a branch."})
-        if department and department.branch_id != branch.pk:
-            raise ValidationError({"department": "Choose a department from the selected branch."})
-        existing = StaffFacilityScope.objects.filter(user=user, is_global=False, branch=branch)
-        if department is None:
-            existing = existing.filter(department__isnull=True)
-        else:
-            existing = existing.filter(department=department)
-        scope = existing.first()
-        created = scope is None
-        if scope is None:
-            scope = StaffFacilityScope(
-                user=user, branch=branch, department=department,
-                is_global=False, granted_by=actor,
-            )
-        elif not scope.is_active:
-            raise ValidationError("This exact scope was previously revoked; create a new access grant after review.")
-    if created:
-        scope.full_clean()
-        with _audit_actor(actor):
-            scope.save()
-    return scope
-
-
-@transaction.atomic
-def revoke_staff_facility_scope(*, scope, actor, reason):
-    scope = StaffFacilityScope.objects.select_for_update().get(pk=scope.pk)
-    if not actor.is_staff:
-        raise ValidationError("Only staff can revoke facility access.")
-    if not scope.is_active:
-        raise ValidationError("This facility scope is already revoked.")
-    if not reason or not reason.strip():
-        raise ValidationError({"reason": "A revocation reason is required."})
-    scope.is_active = False
-    scope.revoked_by = actor
-    scope.revoked_at = timezone.now()
-    scope.revocation_reason = reason.strip()
-    scope.full_clean()
-    with _audit_actor(actor):
-        scope.save(update_fields=("is_active", "revoked_by", "revoked_at", "revocation_reason"))
-    return scope
 
 
 # Relation paths used to resolve the owning patient for every patient-linked
