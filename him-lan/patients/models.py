@@ -2678,7 +2678,7 @@ class OperatingTheatre(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("branch", "name"),
-                name="operating_theatre_branch_name_uniq",
+                name="op_theatre_branch_nm_uniq",
             ),
         ]
         permissions = [
