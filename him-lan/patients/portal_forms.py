@@ -66,6 +66,12 @@ class PortalAppointmentRequestForm(forms.ModelForm):
 
 
 class PortalRequestReviewForm(forms.Form):
+    assigned_doctor = forms.ModelChoiceField(
+        queryset=Doctor.objects.filter(is_available=True).order_by("last_name", "first_name"),
+        required=False,
+        label="Assign doctor (required when no preference was selected)",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
     decision = forms.ChoiceField(
         choices=(
             (PortalAppointmentRequest.Status.ACCEPTED, "Accept and schedule"),
