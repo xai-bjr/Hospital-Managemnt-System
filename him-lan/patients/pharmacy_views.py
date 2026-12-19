@@ -1,6 +1,8 @@
 """Staff web views for pharmacy catalogue, prescriptions and eMAR entries."""
 from datetime import timedelta
 
+from django.utils import timezone
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -10,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
 from .models import (
-    AuditEvent, Medication, MedicationAdministration, MedicationBatch,
+    AuditEvent, Medication, MedicationBatch,
     MedicationPrescription, MedicationPrescriptionItem, MedicationStockMovement,
 )
 from .pharmacy_forms import (
