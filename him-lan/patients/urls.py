@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views
+from . import views, pharmacy_views, portal_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -61,4 +61,10 @@ urlpatterns = [
     path("pharmacy/prescriptions/<int:pk>/cancel/", pharmacy_views.medication_prescription_cancel, name="medication_prescription_cancel"),
     path("pharmacy/items/<int:pk>/dispense/", pharmacy_views.medication_item_dispense, name="medication_item_dispense"),
     path("pharmacy/items/<int:pk>/administrations/add/", pharmacy_views.medication_administration_add, name="medication_administration_add"),
+    path("portal/", portal_views.patient_portal_dashboard, name="patient_portal_dashboard"),
+    path("portal/appointments/request/", portal_views.patient_portal_appointment_request, name="patient_portal_appointment_request"),
+    path("portal/appointments/requests/<int:pk>/cancel/", portal_views.patient_portal_request_cancel, name="patient_portal_request_cancel"),
+    path("portal/staff/accounts/link/", portal_views.portal_account_link, name="portal_account_link"),
+    path("portal/staff/appointment-requests/", portal_views.portal_request_review_list, name="portal_request_review_list"),
+    path("portal/staff/appointment-requests/<int:pk>/review/", portal_views.portal_request_review, name="portal_request_review"),
 ]
