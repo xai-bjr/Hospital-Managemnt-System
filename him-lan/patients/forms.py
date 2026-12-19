@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from .facility_access import (
     facility_branch_queryset_for_user, facility_department_queryset_for_user,
-    facility_scope_enforced, patient_queryset_for_user,
+    facility_scope_enforced, filter_patient_linked_queryset, patient_queryset_for_user,
     user_can_assign_patient_scope,
 )
 from .models import (
