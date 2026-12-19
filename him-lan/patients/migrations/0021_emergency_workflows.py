@@ -5,6 +5,10 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def generate_emergency_visit_number():
+    return f"ED-{uuid.uuid4().hex[:16].upper()}"
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("patients", "0020_facility_department_scopes"),
@@ -16,7 +20,7 @@ class Migration(migrations.Migration):
             name="EmergencyVisit",
             fields=[
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("visit_number", models.CharField(default=uuid.uuid4, editable=False, max_length=24, unique=True)),
+                ("visit_number", models.CharField(default=generate_emergency_visit_number, editable=False, max_length=24, unique=True)),
                 ("arrival_at", models.DateTimeField(db_index=True, default=django.utils.timezone.now)),
                 ("arrival_mode", models.CharField(choices=[("Walk-in", "Walk-in"), ("Ambulance", "Ambulance"), ("Police", "Police"), ("Inter-facility transfer", "Inter-facility transfer"), ("Other", "Other")], max_length=32)),
                 ("presenting_complaint", models.TextField()),
