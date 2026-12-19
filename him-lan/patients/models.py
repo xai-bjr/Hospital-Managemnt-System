@@ -507,6 +507,177 @@ class AdmissionTransfer(models.Model):
 
 
 
+class NursingObservation(models.Model):
+    """Immutable, attributed nursing measurements linked to one admission."""
+
+    admission = models.ForeignKey(
+        Admission,
+        on_delete=models.PROTECT,
+        related_name="nursing_observations",
+    )
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
+    temperature_c = models.DecimalField(
+        max_digits=4,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("25.0")), MaxValueValidator(Decimal("45.0"))],
+        help_text="Degrees Celsius; enter the measured value only.",
+    )
+    heart_rate_bpm = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(300)],
+        help_text="Beats per minute.",
+    )
+    respiratory_rate_bpm = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text="Breaths per minute.",
+    )
+    systolic_bp_mmhg = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(300)],
+        help_text="Systolic pressure in mmHg.",
+    )
+    diastolic_bp_mmhg = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(300)],
+        help_text="Diastolic pressure in mmHg.",
+    )
+    oxygen_saturation_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("100.00"))],
+        help_text="Measured SpO2 percentage; no automated interpretation is provided.",
+    )
+    pain_score = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(10)],
+        help_text="Patient-reported score on the configured 0–10 scale.",
+    )
+    notes = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="hims_nursing_observations_recorded",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-recorded_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("admission", "recorded_at"),
+                name="nursing_adm_recorded_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(temperature_c__isnull=True)
+                | Q(temperature_c__gte=Decimal("25.0"), temperature_c__lte=Decimal("45.0")),
+                name="nursing_temperature_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(heart_rate_bpm__isnull=True)
+                | Q(heart_rate_bpm__gte=1, heart_rate_bpm__lte=300),
+                name="nursing_heart_rate_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(respiratory_rate_bpm__isnull=True)
+                | Q(respiratory_rate_bpm__gte=1, respiratory_rate_bpm__lte=100),
+                name="nursing_resp_rate_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(systolic_bp_mmhg__isnull=True)
+                | Q(systolic_bp_mmhg__gte=1, systolic_bp_mmhg__lte=300),
+                name="nursing_systolic_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(diastolic_bp_mmhg__isnull=True)
+                | Q(diastolic_bp_mmhg__gte=1, diastolic_bp_mmhg__lte=300),
+                name="nursing_diastolic_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(oxygen_saturation_percent__isnull=True)
+                | Q(
+                    oxygen_saturation_percent__gte=Decimal("0.00"),
+                    oxygen_saturation_percent__lte=Decimal("100.00"),
+                ),
+                name="nursing_spo2_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(pain_score__isnull=True)
+                | Q(pain_score__gte=0, pain_score__lte=10),
+                name="nursing_pain_score_range",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(systolic_bp_mmhg__isnull=True, diastolic_bp_mmhg__isnull=True)
+                    | Q(
+                        systolic_bp_mmhg__isnull=False,
+                        diastolic_bp_mmhg__isnull=False,
+                        systolic_bp_mmhg__gt=models.F("diastolic_bp_mmhg"),
+                    )
+                ),
+                name="nursing_bp_pair_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.admission_id:
+            admission = self.admission
+            if self.recorded_at and self.recorded_at < admission.admitted_at:
+                errors["recorded_at"] = "Observation time cannot precede this admission."
+            if (
+                self.recorded_at
+                and admission.discharged_at
+                and self.recorded_at > admission.discharged_at
+            ):
+                errors["recorded_at"] = "Observation time cannot follow discharge."
+        measurements = (
+            self.temperature_c,
+            self.heart_rate_bpm,
+            self.respiratory_rate_bpm,
+            self.systolic_bp_mmhg,
+            self.diastolic_bp_mmhg,
+            self.oxygen_saturation_percent,
+            self.pain_score,
+        )
+        if not any(value is not None for value in measurements) and not self.notes.strip():
+            errors["notes"] = "Enter at least one measurement or a nursing note."
+        if (
+            (self.systolic_bp_mmhg is None) != (self.diastolic_bp_mmhg is None)
+        ):
+            errors["systolic_bp_mmhg"] = "Enter both systolic and diastolic pressure values."
+        if (
+            self.systolic_bp_mmhg is not None
+            and self.diastolic_bp_mmhg is not None
+            and self.systolic_bp_mmhg <= self.diastolic_bp_mmhg
+        ):
+            errors["systolic_bp_mmhg"] = "Systolic pressure must be greater than diastolic pressure."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError(
+                "Nursing observations are immutable; record a new observation to correct an entry."
+            )
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Nursing observations cannot be deleted.")
+
+    def __str__(self):
+        return f"Nursing observation #{self.pk} — admission #{self.admission_id}"
+
+
 class SupplyItem(models.Model):
     """Non-prescribing stock catalogue for general hospital supplies."""
 
