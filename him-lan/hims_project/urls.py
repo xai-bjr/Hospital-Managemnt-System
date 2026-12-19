@@ -4,6 +4,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from patients import views
+from patients.workflow_api import ClinicQueueViewSet, ClinicalEncounterViewSet
 from patients.api_views import (
     AdmissionViewSet, AppointmentViewSet, BedViewSet, DepartmentViewSet,
     DoctorViewSet, InvoiceViewSet, PatientViewSet, VitalSignViewSet, WardViewSet,
@@ -21,6 +22,8 @@ api_router.register("doctors", DoctorViewSet, basename="api-doctor")
 api_router.register("wards", WardViewSet, basename="api-ward")
 api_router.register("beds", BedViewSet, basename="api-bed")
 api_router.register("invoices", InvoiceViewSet, basename="api-invoice")
+api_router.register("clinic-queue", ClinicQueueViewSet, basename="api-clinic-queue")
+api_router.register("clinical-encounters", ClinicalEncounterViewSet, basename="api-clinical-encounter")
 api_router.register("clinic-queue", ClinicQueueViewSet, basename="api-clinic-queue")
 api_router.register("clinical-encounters", ClinicalEncounterViewSet, basename="api-clinical-encounter")
 
