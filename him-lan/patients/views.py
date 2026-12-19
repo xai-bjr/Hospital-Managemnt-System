@@ -227,6 +227,18 @@ def patient_detail(request, pk):
         ).order_by("-recorded_at")[:30]
         record_view_event(request, "patients.nursingobservation", patient.pk)
 
+    if request.user.has_perm("patients.view_surgicalcase"):
+        context["surgical_cases"] = SurgicalCase.objects.filter(
+            patient=patient
+        ).select_related("theatre", "surgeon", "anaesthetist").order_by("-planned_start")[:30]
+        record_view_event(request, "patients.surgicalcase", patient.pk)
+
+    if request.user.has_perm("patients.view_bloodproductrequest"):
+        context["blood_product_requests"] = BloodProductRequest.objects.filter(
+            patient=patient
+        ).prefetch_related("allocations__unit").order_by("-requested_at")[:20]
+        record_view_event(request, "patients.bloodproductrequest", patient.pk)
+
     return render(request, "patients/patient_detail.html", context)
 
 
