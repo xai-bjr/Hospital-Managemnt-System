@@ -1,9 +1,10 @@
 from django.contrib import admin, messages
 
 from .models import (
-    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, ClinicalEncounter,
-    ClinicQueueEntry, Department, Doctor, Invoice, InvoiceItem, Patient,
-    StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
+    ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
+    Invoice, InvoiceItem, InvoicePayment, Patient, StockMovement, SupplyItem,
+    SupplyLot, VitalSign, Ward,
 )
 
 
@@ -34,6 +35,10 @@ class InvoiceItemInline(admin.TabularInline):
     model = InvoiceItem
     extra = 0
     can_delete = False
+    readonly_fields = ("description", "cost")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Department)
@@ -123,8 +128,9 @@ class InvoiceAdmin(admin.ModelAdmin):
     search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
     list_select_related = ("patient",)
     inlines = (InvoiceItemInline,)
-    readonly_fields = ("date_issued",)
+    readonly_fields = ("patient", "encounter", "currency_code", "date_issued", "is_paid", "payment_method")
     date_hierarchy = "date_issued"
+
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -264,6 +270,66 @@ class ClinicalEncounterAdmin(admin.ModelAdmin):
     list_select_related = ("patient", "doctor", "authored_by", "signed_by")
     readonly_fields = tuple(field.name for field in ClinicalEncounter._meta.fields)
     date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BillingCatalogItem)
+class BillingCatalogItemAdmin(admin.ModelAdmin):
+    list_display = (
+        "item_code", "name", "category", "default_price", "currency_code", "is_active",
+    )
+    list_filter = ("category", "is_active", "currency_code")
+    search_fields = ("item_code", "name", "description")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(EncounterCharge)
+class EncounterChargeAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "encounter", "description", "quantity", "line_total",
+        "currency_code", "status", "created_at",
+    )
+    list_filter = ("status", "currency_code", "created_at")
+    search_fields = (
+        "encounter__patient__health_id", "encounter__patient__first_name",
+        "encounter__patient__last_name", "description", "billing_item__item_code",
+    )
+    list_select_related = ("encounter", "billing_item", "invoice", "created_by")
+    readonly_fields = tuple(field.name for field in EncounterCharge._meta.fields)
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(InvoicePayment)
+class InvoicePaymentAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "invoice", "amount", "payment_method", "reference",
+        "received_by", "received_at",
+    )
+    list_filter = ("payment_method", "received_at")
+    search_fields = (
+        "invoice__patient__health_id", "invoice__patient__first_name",
+        "invoice__patient__last_name", "reference",
+    )
+    list_select_related = ("invoice", "received_by")
+    readonly_fields = tuple(field.name for field in InvoicePayment._meta.fields)
+    date_hierarchy = "received_at"
 
     def has_add_permission(self, request):
         return False
