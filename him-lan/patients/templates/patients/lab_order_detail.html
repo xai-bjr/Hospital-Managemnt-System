@@ -1,0 +1,75 @@
+{% extends 'patients/base.html' %}
+{% block title %}Lab order #{{ order.pk }} | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div><a class="text-decoration-none" href="{% url 'lab_order_list' %}">← Laboratory orders</a><h1 class="h3 mt-2 mb-1">Laboratory order #{{ order.pk }}</h1><p class="text-muted mb-0">{{ order.patient.first_name }} {{ order.patient.last_name }} · {{ order.patient.health_id }}</p><p class="small text-muted mb-0">Dr. {{ order.ordering_doctor.first_name }} {{ order.ordering_doctor.last_name }} · {{ order.ordered_at|date:"d M Y H:i" }}</p></div>
+  <span class="badge text-bg-secondary fs-6">{{ order.get_status_display }}</span>
+</div>
+<div class="alert alert-warning">Results in this development system are manually entered and independently verified. Reference-range text is informational. Do not use this application for clinical decisions or patient care.</div>
+{% if order.encounter_id %}<p class="small text-muted">Linked encounter #{{ order.encounter_id }}</p>{% endif %}
+{% if order.clinical_notes %}<section class="card card-body mb-3"><h2 class="h6">Order notes</h2>{{ order.clinical_notes|linebreaks }}</section>{% endif %}
+<section class="card">
+  <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Requested tests and samples</h2></div>
+  <div class="p-3 d-flex flex-column gap-3">
+    {% for item in items %}
+      <article class="border rounded p-3">
+        <div class="d-flex flex-wrap justify-content-between gap-2">
+          <div><h3 class="h6 mb-1">{{ item.test.name }}</h3><div class="small text-muted">{{ item.test.code }} · Accession {{ item.accession_number }}</div></div>
+          <span class="badge text-bg-secondary align-self-start">{{ item.get_status_display }}</span>
+        </div>
+        <div class="row g-2 small mt-2">
+          <div class="col-md-4"><span class="text-muted">Specimen:</span> {{ item.specimen_type }}</div>
+          <div class="col-md-4"><span class="text-muted">Unit:</span> {{ item.result_unit|default:"Not specified" }}</div>
+          <div class="col-md-4"><span class="text-muted">Reference text:</span> {{ item.reference_range_snapshot|default:"Not configured" }}</div>
+        </div>
+        {% if can_view_results %}
+          {% if item.status == "Resulted" or item.status == "Verified" %}
+            <div class="bg-light rounded p-3 mt-3">
+              <div class="d-flex flex-wrap justify-content-between gap-2"><strong>Result entered</strong><span class="small text-muted">{{ item.resulted_at|date:"d M Y H:i" }} · {{ item.resulted_by|default:"Unknown user" }}</span></div>
+              <div class="mt-2">{{ item.result_value|linebreaks }}</div>
+              {% if item.result_notes %}<div class="small text-muted">{{ item.result_notes|linebreaks }}</div>{% endif %}
+              {% if item.status == "Verified" %}<div class="border-top pt-2 mt-2 small text-success">Verified by {{ item.verified_by|default:"Unknown user" }} · {{ item.verified_at|date:"d M Y H:i" }}</div>{% else %}<div class="border-top pt-2 mt-2 small text-warning">Awaiting independent verification.</div>{% endif %}
+            </div>
+          {% endif %}
+        {% endif %}
+        {% if can_manage_samples and order.status != "Completed" and order.status != "Cancelled" %}
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            {% if item.status == "Ordered" %}
+              <form method="post" action="{% url 'lab_item_action' item.pk 'collect' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Record sample collection</button></form>
+            {% elif item.status == "Collected" %}
+              <form method="post" action="{% url 'lab_item_action' item.pk 'start' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Start processing</button></form>
+            {% elif item.status == "In progress" %}
+              <form method="post" action="{% url 'lab_result_add' item.pk %}" class="w-100">
+                {% csrf_token %}
+                <label class="form-label" for="result-{{ item.pk }}">Result value</label><textarea id="result-{{ item.pk }}" name="result_value" class="form-control mb-2" rows="2" maxlength="2000" required></textarea>
+                <label class="form-label" for="result-notes-{{ item.pk }}">Laboratory notes</label><textarea id="result-notes-{{ item.pk }}" name="result_notes" class="form-control mb-2" rows="2"></textarea>
+                <button class="btn btn-sm btn-primary" type="submit">Save result for verification</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if can_verify_results and item.status == "Resulted" %}
+          <form class="mt-3" method="post" action="{% url 'lab_item_action' item.pk 'verify' %}">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-success" type="submit">Independently verify result</button>
+            <span class="small text-muted ms-2">The verifier must be a different staff member from the result author.</span>
+          </form>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="text-muted mb-0">No test items are attached to this order.</p>
+    {% endfor %}
+  </div>
+</section>
+{% if can_cancel_order and order.status != "Completed" and order.status != "Cancelled" %}
+  <section class="card mt-3">
+    <div class="card-body">
+      <h2 class="h6">Cancel order</h2>
+      <p class="small text-muted">Cancellation is blocked after a result has been entered or verified. Cancelled records are retained.</p>
+      <form method="post" action="{% url 'lab_order_cancel' order.pk %}" class="d-flex flex-wrap gap-2">
+        {% csrf_token %}<input class="form-control flex-grow-1" style="max-width:520px" name="reason" maxlength="500" required placeholder="Reason for cancellation"><button class="btn btn-outline-danger" type="submit">Cancel order</button>
+      </form>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
