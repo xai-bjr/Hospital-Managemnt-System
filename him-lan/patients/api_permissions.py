@@ -22,7 +22,10 @@ class HIMSModelPermissions(DjangoModelPermissions):
     }
 
     def get_required_permissions(self, method, model_cls):
-        if getattr(self, "_view_action", None) in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign"}:
+        action = getattr(self, "_view_action", None)
+        if action == "addenda" and method == "POST":
+            return [f"{model_cls._meta.app_label}.add_clinicalencounteraddendum"]
+        if action in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign"}:
             method = "PATCH"
         return super().get_required_permissions(method, model_cls)
 
