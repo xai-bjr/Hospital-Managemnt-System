@@ -2571,3 +2571,86 @@ class EmergencyTriageAssessment(models.Model):
 
     def __str__(self):
         return f"{self.visit.visit_number} · {self.acuity}"
+
+
+
+class ICUFlowSheetEntry(models.Model):
+    """Immutable, staff-entered critical-care chart item for an active ICU admission."""
+
+    class Parameter(models.TextChoices):
+        HEART_RATE = "Heart rate", "Heart rate"
+        RESPIRATORY_RATE = "Respiratory rate", "Respiratory rate"
+        SYSTOLIC_BP = "Systolic blood pressure", "Systolic blood pressure"
+        DIASTOLIC_BP = "Diastolic blood pressure", "Diastolic blood pressure"
+        OXYGEN_SATURATION = "Oxygen saturation", "Oxygen saturation"
+        TEMPERATURE = "Temperature", "Temperature"
+        GCS = "Glasgow Coma Scale", "Glasgow Coma Scale"
+        URINE_OUTPUT = "Urine output", "Urine output"
+        FLUID_INTAKE = "Fluid intake", "Fluid intake"
+        FLUID_OUTPUT = "Fluid output", "Fluid output"
+        RESPIRATORY_SUPPORT = "Respiratory support", "Respiratory support"
+        VENTILATOR_SETTING = "Ventilator setting", "Ventilator setting"
+        OTHER = "Other", "Other observation"
+
+    admission = models.ForeignKey(
+        Admission, on_delete=models.PROTECT, related_name="icu_flowsheet_entries"
+    )
+    parameter = models.CharField(max_length=32, choices=Parameter.choices)
+    numeric_value = models.DecimalField(
+        max_digits=12, decimal_places=3, null=True, blank=True,
+    )
+    text_value = models.CharField(max_length=180, blank=True)
+    unit = models.CharField(max_length=24, blank=True)
+    note = models.TextField(blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now, db_index=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_icu_flowsheet_entries_recorded",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-recorded_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("admission", "recorded_at"),
+                name="icu_sheet_adm_time_idx",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.admission_id:
+            admission = self.admission
+            if admission.status != Admission.Status.ADMITTED:
+                errors["admission"] = "ICU flowsheet entries require an active admission."
+            if admission.ward.ward_type != Ward.WardType.ICU:
+                errors["admission"] = "The admission must be assigned to an ICU ward."
+            if self.recorded_at and self.recorded_at < admission.admitted_at:
+                errors["recorded_at"] = "The chart entry time cannot precede the admission."
+            if (
+                self.recorded_at and admission.discharged_at
+                and self.recorded_at > admission.discharged_at
+            ):
+                errors["recorded_at"] = "The chart entry time cannot follow discharge."
+        if self.numeric_value is None and not self.text_value.strip() and not self.note.strip():
+            errors["numeric_value"] = "Enter a measured value, text value or note."
+        if self.numeric_value is not None and not self.unit.strip():
+            errors["unit"] = "Record the unit for a numeric measurement."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError(
+                "ICU flowsheet entries are immutable; append a new entry to correct a record."
+            )
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("ICU flowsheet entries cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.get_parameter_display()} · admission #{self.admission_id}"
