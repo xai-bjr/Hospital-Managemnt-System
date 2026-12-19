@@ -86,29 +86,39 @@ def dashboard(request):
     available_beds = total_beds - occupied_beds
     bed_occupancy_rate = (occupied_beds / total_beds * 100) if total_beds else 0
     total_revenue = (
-        Invoice.objects.filter(is_paid=True).aggregate(
+        filter_patient_linked_queryset(
+            request.user, Invoice.objects.filter(is_paid=True)
+        ).aggregate(
             total=Sum("items__cost")
         )["total"]
         or Decimal("0.00")
     )
     context = {
-        "total_patients": Patient.objects.filter(is_active=True).count(),
-        "active_admissions": Admission.objects.filter(status=Admission.Status.ADMITTED).count(),
+        "total_patients": filter_patient_linked_queryset(
+            request.user, Patient.objects.filter(is_active=True)
+        ).count(),
+        "active_admissions": filter_patient_linked_queryset(
+            request.user, Admission.objects.filter(status=Admission.Status.ADMITTED)
+        ).count(),
         "active_doctors": Doctor.objects.filter(is_available=True).count(),
-        "pending_appointments": Appointment.objects.filter(
-            status=Appointment.Status.SCHEDULED
+        "pending_appointments": filter_patient_linked_queryset(
+            request.user, Appointment.objects.filter(status=Appointment.Status.SCHEDULED)
         ).count(),
         # The template only renders invoice totals for users with view_invoice.
         "total_revenue": total_revenue,
         "bed_occupancy_rate": round(bed_occupancy_rate, 1),
         "occupied_beds": occupied_beds,
         "available_beds": available_beds,
-        "recent_patients": Patient.objects.filter(is_active=True).select_related(
-            "assigned_bed"
-        )[:5],
+        "recent_patients": filter_patient_linked_queryset(
+            request.user, Patient.objects.filter(is_active=True)
+        ).select_related("assigned_bed")[:5],
         "waiting_queue_today": (
-            ClinicQueueEntry.objects.filter(
-                queue_date=timezone.localdate(), status=ClinicQueueEntry.Status.WAITING
+            filter_patient_linked_queryset(
+                request.user,
+                ClinicQueueEntry.objects.filter(
+                    queue_date=timezone.localdate(),
+                    status=ClinicQueueEntry.Status.WAITING,
+                ),
             ).count()
             if request.user.has_perm("patients.view_clinicqueueentry") else None
         ),
@@ -598,7 +608,7 @@ def clinic_queue(request):
     selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
     entries = filter_patient_linked_queryset(request.user, ClinicQueueEntry.objects.filter(queue_date=selected_date).select_related(
         "patient", "doctor", "appointment", "checked_in_by"
-    )
+    ))
     doctor_id = request.GET.get("doctor", "").strip()
     if doctor_id.isdigit():
         entries = entries.filter(doctor_id=int(doctor_id))
@@ -860,8 +870,11 @@ def referral_list(request):
     record_view_event(request, "patients.referral", "list")
     query = request.GET.get("q", "").strip()
     selected_status = request.GET.get("status", "").strip()
-    referrals = Referral.objects.select_related(
-        "patient", "referring_doctor", "referred_to_doctor", "encounter"
+    referrals = filter_patient_linked_queryset(
+        request.user,
+        Referral.objects.select_related(
+            "patient", "referring_doctor", "referred_to_doctor", "encounter"
+        ),
     )
     if query:
         referrals = referrals.filter(
@@ -984,8 +997,9 @@ def billing_encounter_list(request):
     if not request.user.has_perm("patients.view_patient"):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
-    encounters = ClinicalEncounter.objects.select_related(
-        "patient", "doctor"
+    encounters = filter_patient_linked_queryset(
+        request.user,
+        ClinicalEncounter.objects.select_related("patient", "doctor")
     ).annotate(charge_count=Count("charges")).order_by("-created_at")[:100]
     record_view_event(request, "patients.encountercharge", "encounter-list")
     return render(request, "patients/billing_encounter_list.html", {
@@ -1047,9 +1061,12 @@ def invoice_payment_add(request, pk):
 @staff_permission_required("patients.view_laborder", require_patient_view=True)
 def lab_order_list(request):
     record_view_event(request, "patients.laborder", "list")
-    orders = LabOrder.objects.select_related(
-        "patient", "ordering_doctor", "encounter", "ordered_by"
-    ).prefetch_related("items__test").order_by("-ordered_at", "-pk")
+    orders = filter_patient_linked_queryset(
+        request.user,
+        LabOrder.objects.select_related(
+            "patient", "ordering_doctor", "encounter", "ordered_by"
+        ).prefetch_related("items__test"),
+    ).order_by("-ordered_at", "-pk")
     query = request.GET.get("q", "").strip()
     if query:
         orders = orders.filter(
