@@ -12,3 +12,8 @@ Implement an adapter only after:
 5. Having the workflow reviewed by responsible clinical, privacy, security and legal stakeholders.
 
 Use `require_provider(provider, name)` to fail closed when a provider is absent. Do not silently return mock successes or describe a local stub as a live integration.
+
+
+## Current imaging workflow
+
+The local radiology module supports staff-entered orders and reports only. It is not a PACS, RIS, DICOM modality worklist, image viewer or external hospital connection. No images are uploaded or exchanged. A real PACS/RIS/DICOM adapter requires a selected vendor, network and identity design, supported DICOM/HL7/FHIR contracts, protected sandbox, data-use approvals, and clinical/security validation. Use synthetic studies for development tests.
