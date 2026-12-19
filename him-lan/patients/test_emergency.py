@@ -2,7 +2,6 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
-from django.utils import timezone
 
 from .emergency_services import (
     create_emergency_visit, record_emergency_triage, transition_emergency_visit,
