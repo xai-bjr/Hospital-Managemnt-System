@@ -57,6 +57,14 @@ class Ward(models.Model):
     name = models.CharField(max_length=50)
     ward_type = models.CharField(max_length=50, choices=WardType.choices)
     capacity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    branch = models.ForeignKey(
+        "patients.FacilityBranch", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="wards",
+    )
+    department = models.ForeignKey(
+        "patients.Department", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="wards",
+    )
 
     class Meta:
         ordering = ("name",)
@@ -69,6 +77,15 @@ class Ward(models.Model):
 
     def clean(self):
         super().clean()
+        if self.department_id and self.department.branch_id != self.branch_id:
+            raise ValidationError({
+                "department": "The ward department must belong to its selected branch."
+            })
+        from .facility_access import facility_scope_enforced
+        if facility_scope_enforced() and not self.branch_id:
+            raise ValidationError({
+                "branch": "Assign this ward to a branch before enabling facility scopes."
+            })
         if self.pk and self.capacity < self.beds.count():
             raise ValidationError({
                 "capacity": "Ward capacity cannot be lower than the number of configured beds."
@@ -473,6 +490,11 @@ class Admission(models.Model):
                 errors["patient"] = "Inactive patient records cannot have an active admission."
         if self.ward_id and self.bed_id and self.bed.ward_id != self.ward_id:
             errors["bed"] = "The selected bed does not belong to the selected ward."
+        if self.patient_id and self.ward_id:
+            if self.patient.branch_id and self.ward.branch_id and self.patient.branch_id != self.ward.branch_id:
+                errors["ward"] = "The ward must belong to the patient's assigned branch."
+            if self.patient.department_id and self.ward.department_id and self.patient.department_id != self.ward.department_id:
+                errors["ward"] = "The ward must match the patient's assigned department."
         if self.status == self.Status.ADMITTED and self.discharged_at:
             errors["discharged_at"] = "An active admission cannot have a discharge timestamp."
         if self.status == self.Status.DISCHARGED and not self.discharged_at:
