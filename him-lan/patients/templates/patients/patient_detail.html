@@ -44,7 +44,25 @@
           {% if appointments %}<span class="badge text-bg-light border">Appointments</span>{% endif %}
           {% if vital_signs %}<span class="badge text-bg-light border">Observations</span>{% endif %}
           {% if admissions %}<span class="badge text-bg-light border">Admissions</span>{% endif %}
-          {% if encounters %}<span class="badge text-bg-light border">Clinical encounters</span>{% endif %}
+          {% if referrals %}
+<section class="card mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <h2 class="h5 mb-0">Referrals</h2>
+    {% if perms.patients.add_referral %}<a class="small" href="{% url 'referral_add' %}">Create referral</a>{% endif %}
+  </div>
+  <div class="list-group list-group-flush">
+    {% for item in referrals %}
+      <a class="list-group-item list-group-item-action" href="{% url 'referral_detail' item.pk %}">
+        <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ item.destination_specialty }} · #{{ item.pk }}</strong><span class="badge text-bg-light border">{{ item.status }}</span></div>
+        <div class="small text-muted">{{ item.created_at|date:"d M Y H:i" }} · {{ item.referring_doctor }}</div>
+        <div>{{ item.referral_reason|truncatechars:180 }}</div>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if encounters %}<span class="badge text-bg-light border">Clinical encounters</span>{% endif %}
           {% if lab_orders %}<span class="badge text-bg-light border">Laboratory</span>{% endif %}
           {% if invoices %}<span class="badge text-bg-light border">Billing</span>{% endif %}
           {% if nursing_observations %}<span class="badge text-bg-light border">Nursing observations</span>{% endif %}
