@@ -4,7 +4,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## Status summary
 
-**Partially implemented:** 1, 4 (interface only), 7, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (general supplies batches/expiry only; no pharmacy FEFO), 55 (low-stock indicator only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
+**Partially implemented:** 1, 4 (interface only), 7, 8, 11, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (general supplies batches/expiry only; no pharmacy FEFO), 55 (low-stock indicator only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
 
 ## A. Patient registration and front desk (1–10)
 
@@ -15,13 +15,13 @@ Every numbered item below has an explicit status. “Partially implemented” de
 5. **Emergency / MLC fast-track:** **Status: Planned — not implemented.** Rapid registration for trauma and medico-legal cases.
 6. **Dynamic token and queue management:** **Status: Planned — not implemented.** Real-time OPD queue displays and announcements.
 7. **Appointment scheduling engine:** **Status: Partially implemented — staff scheduling and exact doctor/timestamp conflict prevention; buffers, duration overlap, calendars and multi-branch slots are not implemented.** Multi-doctor, multi-location slot booking with buffer times.
-8. **Walk-in versus scheduled balancing:** **Status: Planned — not implemented.** Fit walk-ins into schedules while protecting booked appointments.
+8. **Walk-in versus scheduled balancing:** **Status: Partially implemented — a staff check-in form accepts walk-ins and same-day scheduled appointments, allocates per-doctor daily queue numbers, and provides call/start/cancel/no-show states. Automated slot balancing, queue display boards, branch rules and multi-location capacity planning are not implemented.** Fit walk-ins into schedules while protecting booked appointments.
 9. **Visitor pass and gate management:** **Status: Planned — not implemented.** Visitor badges linked to inpatient rooms with visiting-hour controls.
 10. **Patient feedback and NPS kiosks:** **Status: Planned — not implemented.** Post-visit surveys routed to quality management.
 
 ## B. Outpatient department and clinical care (11–22)
 
-11. **Specialty-specific EMR templates:** **Status: Planned — not implemented.** Configurable charting for cardiology, pediatrics, oncology, orthopedics, and other specialties.
+11. **Specialty-specific EMR templates:** **Status: Partially implemented — the outpatient workflow provides a general clinician-authored encounter note with draft/sign lifecycle, review fields, assessment, plan and follow-up. Specialty-specific templates, terminology catalogues, amendments/addenda and clinical validation are not implemented.** Configurable charting for cardiology, pediatrics, oncology, orthopedics, and other specialties.
 12. **Voice-to-text clinical dictation:** **Status: Planned — not implemented.** Convert clinician dictation into structured SOAP notes with review before saving.
 13. **ICD-10 / SNOMED CT coding:** **Status: Planned — not implemented.** Diagnosis terminology search and coding support.
 14. **Clinical decision support:** **Status: Planned — not implemented.** Reviewed alerts for interactions, allergies, and abnormal vital signs.
