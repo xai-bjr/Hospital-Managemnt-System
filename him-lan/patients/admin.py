@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -619,3 +619,32 @@ class StaffFacilityScopeAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+class EmergencyWorkflowReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(EmergencyVisit)
+class EmergencyVisitAdmin(EmergencyWorkflowReadOnlyAdmin):
+    list_display = ("visit_number", "patient", "arrival_at", "arrival_mode", "status", "assigned_doctor")
+    list_filter = ("status", "arrival_mode", "arrival_at")
+    search_fields = ("visit_number", "patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient", "assigned_doctor", "created_by")
+    readonly_fields = tuple(field.name for field in EmergencyVisit._meta.fields)
+
+
+@admin.register(EmergencyTriageAssessment)
+class EmergencyTriageAssessmentAdmin(EmergencyWorkflowReadOnlyAdmin):
+    list_display = ("visit", "acuity", "assessed_at", "assessed_by")
+    list_filter = ("acuity", "assessed_at")
+    search_fields = ("visit__visit_number", "visit__patient__health_id")
+    list_select_related = ("visit", "assessed_by")
+    readonly_fields = tuple(field.name for field in EmergencyTriageAssessment._meta.fields)
