@@ -11,6 +11,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
+from .facility_access import filter_patient_linked_queryset
 from .models import (
     AuditEvent, Medication, MedicationBatch,
     MedicationPrescription, MedicationPrescriptionItem, MedicationStockMovement,
@@ -171,14 +172,13 @@ def medication_prescription_add(request):
 
 @staff_permission_required("patients.view_medicationprescription", require_patient_view=True)
 def medication_prescription_detail(request, pk):
-    prescription = get_object_or_404(
-        MedicationPrescription.objects.select_related(
+    prescription = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescription.objects.select_related(
             "patient", "encounter", "prescriber", "created_by", "signed_by",
             "allergy_reviewed_by", "cancelled_by",
         ).prefetch_related(
             "items__medication", "items__dispense_movements__batch",
             "items__administrations__recorded_by",
-        ),
+        )),
         pk=pk,
     )
     _audit(request, "patients.medicationprescription", prescription.pk)
@@ -204,7 +204,7 @@ def medication_prescription_detail(request, pk):
 
 @staff_permission_required("patients.add_medicationprescriptionitem", require_patient_view=True)
 def medication_prescription_item_add(request, pk):
-    prescription = get_object_or_404(MedicationPrescription, pk=pk)
+    prescription = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescription.objects.all()), pk=pk)
     form = MedicationPrescriptionItemForm(request.POST or None)
     if prescription.status != MedicationPrescription.Status.DRAFT:
         messages.error(request, "Medication items cannot be added after signing.")
@@ -230,7 +230,7 @@ def medication_prescription_item_add(request, pk):
 def medication_prescription_sign(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    prescription = get_object_or_404(MedicationPrescription, pk=pk)
+    prescription = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescription.objects.all()), pk=pk)
     form = AllergyReviewForm(request.POST)
     if form.is_valid():
         try:
@@ -252,7 +252,7 @@ def medication_prescription_sign(request, pk):
 def medication_prescription_cancel(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    prescription = get_object_or_404(MedicationPrescription, pk=pk)
+    prescription = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescription.objects.all()), pk=pk)
     form = PrescriptionCancelForm(request.POST)
     if form.is_valid():
         try:
@@ -274,8 +274,7 @@ def medication_prescription_cancel(request, pk):
 def medication_item_dispense(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    item = get_object_or_404(
-        MedicationPrescriptionItem.objects.select_related("prescription"), pk=pk
+    item = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescriptionItem.objects.select_related("prescription")), pk=pk
     )
     form = MedicationDispenseForm(request.POST)
     if form.is_valid():
@@ -298,8 +297,7 @@ def medication_item_dispense(request, pk):
 
 @staff_permission_required("patients.add_medicationadministration", require_patient_view=True)
 def medication_administration_add(request, pk):
-    item = get_object_or_404(
-        MedicationPrescriptionItem.objects.select_related("prescription", "medication", "prescription__patient"),
+    item = get_object_or_404(filter_patient_linked_queryset(request.user, MedicationPrescriptionItem.objects.select_related("prescription", "medication", "prescription__patient")),
         pk=pk,
     )
     form = MedicationAdministrationForm(
