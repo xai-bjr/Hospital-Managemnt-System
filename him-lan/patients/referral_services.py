@@ -2,12 +2,16 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .models import AuditEvent, Referral, ReferralEvent
 
 
 @transaction.atomic
 def create_referral(*, cleaned_data, actor):
     """Create a draft referral and its first attributed history event."""
+    patient = cleaned_data["patient"]
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     referral = Referral(
         **cleaned_data,
         created_by=actor,
@@ -34,7 +38,9 @@ def create_referral(*, cleaned_data, actor):
 @transaction.atomic
 def transition_referral(*, referral, target_status, actor, notes=""):
     """Apply one permitted referral hand-off transition with immutable history."""
-    locked = Referral.objects.select_for_update().get(pk=referral.pk)
+    locked = Referral.objects.select_for_update().select_related("patient").get(pk=referral.pk)
+    if not user_can_access_patient(actor, locked.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     allowed = {
         Referral.Status.DRAFT: {Referral.Status.SENT, Referral.Status.CANCELLED},
         Referral.Status.SENT: {Referral.Status.ACCEPTED, Referral.Status.CANCELLED},
