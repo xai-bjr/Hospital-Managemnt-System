@@ -196,3 +196,6 @@ SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", False)
 if not DEBUG and env_bool("DJANGO_TRUST_PROXY_SSL_HEADER", False):
     # Enable only when a trusted reverse proxy sets and overwrites this header.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Keep disabled until all patient records have been assigned and staff scopes reviewed.
+HIMS_ENFORCE_FACILITY_SCOPES = os.environ.get("HIMS_ENFORCE_FACILITY_SCOPES", "false").strip().lower() in {"1", "true", "yes", "on"}
