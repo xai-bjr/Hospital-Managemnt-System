@@ -1027,6 +1027,9 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
                 encounter=encounter, actor=self.staff,
                 cleaned_data={"plan": "Attempted modification"},
             )
+        encounter.plan = "Direct ORM edit attempt"
+        with self.assertRaises(ValidationError):
+            encounter.save()
 
     def test_clinic_pages_require_permissions_and_action_is_post_only(self):
         from .clinic_services import check_in_patient
@@ -1126,3 +1129,39 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
     def test_queue_api_rejects_invalid_date_filter(self):
         response = self.api_client.get(reverse("api-clinic-queue-list"), {"date": "not-a-date"})
         self.assertEqual(response.status_code, 400)
+
+
+    def test_cancel_and_no_show_release_scheduled_appointment_slots(self):
+        from django.utils import timezone
+        from .clinic_services import check_in_patient, transition_queue_entry
+
+        appointment_time = timezone.now().replace(second=0, microsecond=0)
+        first_appointment = Appointment.objects.create(
+            patient=self.patient, doctor=self.doctor,
+            appointment_date=appointment_time,
+        )
+        first_entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            appointment=first_appointment,
+        )
+        transition_queue_entry(
+            queue_entry=first_entry, target_status=ClinicQueueEntry.Status.CANCELLED,
+            actor=self.staff,
+        )
+        first_appointment.refresh_from_db()
+        self.assertEqual(first_appointment.status, Appointment.Status.CANCELLED)
+
+        second_appointment = Appointment.objects.create(
+            patient=self.patient, doctor=self.doctor,
+            appointment_date=appointment_time,
+        )
+        second_entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            appointment=second_appointment,
+        )
+        transition_queue_entry(
+            queue_entry=second_entry, target_status=ClinicQueueEntry.Status.NO_SHOW,
+            actor=self.staff,
+        )
+        second_appointment.refresh_from_db()
+        self.assertEqual(second_appointment.status, Appointment.Status.NO_SHOW)
