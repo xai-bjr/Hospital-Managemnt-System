@@ -1,0 +1,15 @@
+{% extends 'patients/base.html' %}
+{% block title %}Patient check-in | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a href="{% url 'clinic_queue' %}" class="text-decoration-none">← Clinic queue</a><h1 class="h3 mt-2 mb-1">Outpatient check-in</h1><p class="text-muted mb-0">Register today's scheduled patient or a walk-in.</p></div>
+<div class="alert alert-info">A queue number is assigned automatically for the selected doctor and local date. Appointment check-in is optional.</div>
+<div class="card"><div class="card-body p-4">
+  <form method="post" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+      <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+    {% endfor %}
+    <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Check in and assign token</button><a class="btn btn-outline-secondary" href="{% url 'clinic_queue' %}">Cancel</a></div>
+  </form>
+</div></div>
+{% endblock %}
