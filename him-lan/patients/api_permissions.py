@@ -29,7 +29,7 @@ class HIMSModelPermissions(DjangoModelPermissions):
                 f"{model_cls._meta.app_label}.view_clinicalencounter",
                 f"{model_cls._meta.app_label}.add_clinicalencounteraddendum",
             ]
-        if action in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign"}:
+        if action in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign", "transition"}:
             method = "PATCH"
         return super().get_required_permissions(method, model_cls)
 
