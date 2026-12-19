@@ -13,8 +13,8 @@ from .forms import AppointmentForm, PatientForm
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
-    Invoice, InvoiceItem, Patient, StockMovement, SupplyItem,
-    SupplyLot, VitalSign, Ward,
+    Invoice, InvoiceItem, LabOrder, LabOrderItem, LabTestCatalog, Patient,
+    StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
 
@@ -32,6 +32,9 @@ PATIENT_PERMISSIONS = (
     "view_billingcatalogitem", "add_billingcatalogitem", "change_billingcatalogitem",
     "view_encountercharge", "add_encountercharge", "change_encountercharge",
     "add_invoice", "view_invoiceitem", "view_invoicepayment", "add_invoicepayment",
+    "view_labtestcatalog", "add_labtestcatalog", "change_labtestcatalog",
+    "view_laborder", "add_laborder", "change_laborder", "cancel_laborder",
+    "view_laborderitem", "add_laborderitem", "change_laborderitem", "verify_laborderitem",
 )
 
 
@@ -1386,3 +1389,197 @@ class ClinicBillingTests(StaffTestCase):
         self.assertIn("add_invoice", codenames)
         self.assertIn("add_invoicepayment", codenames)
         self.assertNotIn("view_clinicalencounter", codenames)
+
+
+class LaboratoryWorkflowTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Laboratory", last_name="Patient"
+        )
+        self.department = Department.objects.create(name="Lab Test Department")
+        self.doctor = Doctor.objects.create(
+            first_name="Taylor", last_name="Ordering",
+            department=self.department, specialization="General practice",
+            phone="03000000000",
+        )
+        from django.utils import timezone
+        self.encounter = ClinicalEncounter.objects.create(
+            patient=self.patient, doctor=self.doctor,
+            status=ClinicalEncounter.Status.SIGNED,
+            signed_at=timezone.now(), authored_by=self.staff, signed_by=self.staff,
+        )
+        self.test_a = LabTestCatalog.objects.create(
+            code="CBC-DEMO", name="Synthetic full blood count",
+            specimen_type="EDTA blood", result_unit="x10^9/L",
+            reference_range="Synthetic reference text",
+        )
+        self.test_b = LabTestCatalog.objects.create(
+            code="GLU-DEMO", name="Synthetic glucose",
+            specimen_type="Fluoride plasma", result_unit="mmol/L",
+            reference_range="Synthetic reference text",
+        )
+
+    def create_order(self, tests=None):
+        from .lab_services import create_lab_order
+
+        return create_lab_order(
+            patient=self.patient, ordering_doctor=self.doctor,
+            encounter=self.encounter, tests=tests or [self.test_a, self.test_b],
+            actor=self.staff, clinical_notes="Synthetic laboratory workflow test",
+        )
+
+    def test_lab_order_snapshots_active_tests_and_assigns_accessions(self):
+        order = self.create_order()
+        items = list(order.items.order_by("pk"))
+        self.assertEqual(order.status, LabOrder.Status.ORDERED)
+        self.assertEqual(len(items), 2)
+        self.assertTrue(all(item.accession_number.startswith("LAB-") for item in items))
+        self.assertEqual(items[0].specimen_type, self.test_a.specimen_type)
+        self.assertEqual(items[0].reference_range_snapshot, self.test_a.reference_range)
+        self.assertEqual(items[0].status, LabOrderItem.Status.ORDERED)
+        self.assertTrue(AuditEvent.objects.filter(
+            model_label="patients.laborder", object_pk=str(order.pk),
+            actor=self.staff, action="create",
+        ).exists())
+
+    def test_lab_order_rejects_inactive_patient_or_inactive_test(self):
+        from .lab_services import create_lab_order
+
+        self.test_a.is_active = False
+        self.test_a.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            create_lab_order(
+                patient=self.patient, ordering_doctor=self.doctor,
+                tests=[self.test_a], actor=self.staff,
+            )
+        self.test_a.is_active = True
+        self.test_a.save(update_fields=("is_active",))
+        self.patient.is_active = False
+        self.patient.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            create_lab_order(
+                patient=self.patient, ordering_doctor=self.doctor,
+                tests=[self.test_a], actor=self.staff,
+            )
+
+    def test_sample_result_and_independent_verification_lifecycle(self):
+        from .lab_services import (
+            collect_lab_sample, enter_lab_result, start_lab_processing,
+            verify_lab_result,
+        )
+
+        order = self.create_order(tests=[self.test_a])
+        item = order.items.get()
+        with self.assertRaises(ValidationError):
+            enter_lab_result(
+                item=item, result_value="Test value", actor=self.staff,
+            )
+        item = collect_lab_sample(item=item, actor=self.staff)
+        self.assertEqual(item.status, LabOrderItem.Status.COLLECTED)
+        item = start_lab_processing(item=item, actor=self.staff)
+        self.assertEqual(item.status, LabOrderItem.Status.IN_PROGRESS)
+        item = enter_lab_result(
+            item=item, result_value="12.4", result_notes="Synthetic result entry",
+            actor=self.staff,
+        )
+        self.assertEqual(item.status, LabOrderItem.Status.RESULTED)
+        with self.assertRaises(ValidationError):
+            verify_lab_result(item=item, actor=self.staff)
+        verifier = get_user_model().objects.create_user(
+            username="independent-lab-verifier", password="test-only-password",
+        )
+        item = verify_lab_result(item=item, actor=verifier)
+        order.refresh_from_db()
+        self.assertEqual(item.status, LabOrderItem.Status.VERIFIED)
+        self.assertEqual(item.result_value, "12.4")
+        self.assertEqual(item.resulted_by, self.staff)
+        self.assertEqual(item.verified_by, verifier)
+        self.assertIsNotNone(item.verified_at)
+        self.assertEqual(order.status, LabOrder.Status.COMPLETED)
+
+    def test_verified_results_are_immutable(self):
+        from .lab_services import (
+            collect_lab_sample, enter_lab_result, start_lab_processing,
+            verify_lab_result,
+        )
+
+        item = self.create_order(tests=[self.test_a]).items.get()
+        collect_lab_sample(item=item, actor=self.staff)
+        start_lab_processing(item=item, actor=self.staff)
+        enter_lab_result(item=item, result_value="Synthetic result", actor=self.staff)
+        verifier = get_user_model().objects.create_user(
+            username="lab-verifier-immutable", password="test-only-password",
+        )
+        item = verify_lab_result(item=item, actor=verifier)
+        item.result_value = "Edited result"
+        with self.assertRaises(ValidationError):
+            item.save()
+        with self.assertRaises(ValidationError):
+            item.delete()
+
+    def test_cancel_order_requires_reason_and_retains_items(self):
+        from .lab_services import cancel_lab_order
+
+        order = self.create_order()
+        with self.assertRaises(ValidationError):
+            cancel_lab_order(order=order, actor=self.staff, reason="")
+        cancel_lab_order(
+            order=order, actor=self.staff, reason="Synthetic duplicate order",
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.status, LabOrder.Status.CANCELLED)
+        self.assertEqual(order.items.count(), 2)
+        self.assertTrue(all(
+            item.status == LabOrderItem.Status.CANCELLED for item in order.items.all()
+        ))
+
+    def test_order_cannot_be_cancelled_after_results_are_entered(self):
+        from .lab_services import (
+            cancel_lab_order, collect_lab_sample, enter_lab_result, start_lab_processing,
+        )
+
+        order = self.create_order(tests=[self.test_a])
+        item = order.items.get()
+        collect_lab_sample(item=item, actor=self.staff)
+        start_lab_processing(item=item, actor=self.staff)
+        enter_lab_result(item=item, result_value="Synthetic value", actor=self.staff)
+        with self.assertRaises(ValidationError):
+            cancel_lab_order(
+                order=order, actor=self.staff, reason="Attempted cancellation",
+            )
+        order.refresh_from_db()
+        self.assertEqual(order.status, LabOrder.Status.IN_PROGRESS)
+
+    def test_lab_ui_order_creation_and_detail(self):
+        order = self.create_order(tests=[self.test_a])
+        self.assertEqual(self.client.get(reverse("lab_order_list")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("lab_order_detail", args=[order.pk])).status_code,
+            200,
+        )
+        response = self.client.post(
+            reverse("lab_order_add"),
+            {
+                "patient": self.patient.pk,
+                "ordering_doctor": self.doctor.pk,
+                "encounter": self.encounter.pk,
+                "tests": [self.test_b.pk],
+                "clinical_notes": "Synthetic browser order",
+            },
+        )
+        self.assertRedirects(response, reverse("lab_order_detail", args=[order.pk + 1]))
+        self.assertEqual(LabOrder.objects.count(), 2)
+
+    def test_lab_role_can_verify_but_clinicians_only_view_results(self):
+        call_command("setup_hims_roles")
+        laboratory = Group.objects.get(name="HIMS Laboratory")
+        lab_codes = set(laboratory.permissions.values_list("codename", flat=True))
+        self.assertIn("view_laborder", lab_codes)
+        self.assertIn("change_laborderitem", lab_codes)
+        self.assertIn("verify_laborderitem", lab_codes)
+        clinicians = Group.objects.get(name="HIMS Clinicians")
+        clinician_codes = set(clinicians.permissions.values_list("codename", flat=True))
+        self.assertIn("add_laborder", clinician_codes)
+        self.assertIn("view_laborderitem", clinician_codes)
+        self.assertNotIn("verify_laborderitem", clinician_codes)
