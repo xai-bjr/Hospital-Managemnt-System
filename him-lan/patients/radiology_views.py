@@ -36,9 +36,12 @@ def _show_errors(form, exc):
 
 @staff_permission_required("patients.view_imagingorder", require_patient_view=True)
 def imaging_order_list(request):
-    orders = ImagingOrder.objects.select_related(
-        "patient", "ordering_doctor", "requested_by", "performed_by"
-    ).order_by("-requested_at", "-pk")
+    orders = filter_patient_linked_queryset(
+        request.user,
+        ImagingOrder.objects.select_related(
+            "patient", "ordering_doctor", "requested_by", "performed_by"
+        ).order_by("-requested_at", "-pk"),
+    )
     status = request.GET.get("status", "").strip()
     if status in ImagingOrder.Status.values:
         orders = orders.filter(status=status)
