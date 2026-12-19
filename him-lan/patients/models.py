@@ -271,6 +271,11 @@ class Invoice(models.Model):
     patient = models.ForeignKey(
         Patient, on_delete=models.PROTECT, related_name="invoices"
     )
+    encounter = models.OneToOneField(
+        "ClinicalEncounter", null=True, blank=True,
+        on_delete=models.PROTECT, related_name="billing_invoice",
+    )
+    currency_code = models.CharField(max_length=3, default="PKR")
     date_issued = models.DateTimeField(auto_now_add=True)
     is_paid = models.BooleanField(default=False)
     payment_method = models.CharField(
@@ -293,6 +298,19 @@ class Invoice(models.Model):
         return total if total is not None else Decimal("0.00")
 
     total_amount.short_description = "Total"
+
+    def paid_amount(self):
+        total = self.payments.aggregate(total=models.Sum("amount"))["total"]
+        if total is not None:
+            return total
+        # Compatibility for older invoices settled before payment receipts existed.
+        return self.total_amount() if self.is_paid else Decimal("0.00")
+
+    def balance_due(self):
+        if self.is_paid and not self.payments.exists():
+            return Decimal("0.00")
+        balance = self.total_amount() - self.paid_amount()
+        return max(balance, Decimal("0.00"))
 
     def __str__(self):
         return f"Invoice #{self.pk} - {self.patient}"
@@ -760,3 +778,199 @@ class ClinicalEncounter(models.Model):
 
     def __str__(self):
         return f"Encounter #{self.pk} — {self.patient} — {self.created_at:%Y-%m-%d}"
+
+
+class BillingCatalogItem(models.Model):
+    """A priced, non-clinical service catalogue entry used for encounter billing."""
+
+    class Category(models.TextChoices):
+        CONSULTATION = "Consultation", "Consultation"
+        PROCEDURE = "Procedure", "Procedure"
+        LABORATORY = "Laboratory", "Laboratory"
+        IMAGING = "Imaging", "Imaging"
+        OTHER = "Other", "Other"
+
+    item_code = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=160)
+    category = models.CharField(
+        max_length=20, choices=Category.choices, default=Category.OTHER
+    )
+    description = models.TextField(blank=True)
+    default_price = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    currency_code = models.CharField(max_length=3, default="PKR")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("category", "name")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(default_price__gte=Decimal("0.00")),
+                name="billing_catalog_price_nonnegative",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("is_active", "category", "name"),
+                name="billing_catalog_active_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.item_code} — {self.name}"
+
+
+class EncounterCharge(models.Model):
+    """Immutable price snapshot attached to an outpatient encounter."""
+
+    class Status(models.TextChoices):
+        POSTED = "Posted", "Posted"
+        INVOICED = "Invoiced", "Invoiced"
+        VOIDED = "Voided", "Voided"
+
+    encounter = models.ForeignKey(
+        ClinicalEncounter, on_delete=models.PROTECT, related_name="charges"
+    )
+    billing_item = models.ForeignKey(
+        BillingCatalogItem, on_delete=models.PROTECT, related_name="encounter_charges"
+    )
+    invoice = models.ForeignKey(
+        Invoice, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="encounter_charges",
+    )
+    description = models.CharField(max_length=200)
+    quantity = models.PositiveIntegerField(default=1)
+    unit_price = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    currency_code = models.CharField(max_length=3, default="PKR")
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.POSTED, db_index=True
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_encounter_charges_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    void_reason = models.CharField(max_length=500, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_encounter_charges_voided",
+    )
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gte=1),
+                name="encounter_charge_qty_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_price__gte=Decimal("0.00")),
+                name="encounter_charge_price_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Invoiced", invoice__isnull=False)
+                    | Q(status__in=("Posted", "Voided"), invoice__isnull=True)
+                ),
+                name="encounter_charge_invoice_state_ok",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("encounter", "status"),
+                name="encounter_charge_status_idx",
+            ),
+        ]
+
+    @property
+    def line_total(self):
+        return (self.unit_price * self.quantity).quantize(Decimal("0.01"))
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.billing_item_id and self.currency_code != self.billing_item.currency_code:
+            errors["currency_code"] = "The charge currency must match the catalogue item's currency."
+        if self.status == self.Status.INVOICED and not self.invoice_id:
+            errors["invoice"] = "An invoiced charge must reference its invoice."
+        if self.status != self.Status.INVOICED and self.invoice_id:
+            errors["invoice"] = "Only invoiced charges may reference an invoice."
+        if self.status == self.Status.VOIDED:
+            if not self.void_reason.strip():
+                errors["void_reason"] = "A reason is required to void a charge."
+            if not self.voided_at or not self.voided_by_id:
+                errors["voided_at"] = "A voided charge must record who voided it and when."
+        elif self.voided_at or self.voided_by_id or self.void_reason:
+            errors["status"] = "Void details are only allowed on a voided charge."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = EncounterCharge.objects.filter(pk=self.pk).values_list(
+                "status", flat=True
+            ).first()
+            if previous in {self.Status.INVOICED, self.Status.VOIDED}:
+                raise ValidationError("Invoiced or voided charges are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Billing charges are retained; void an unbilled charge with a reason.")
+
+    def __str__(self):
+        return f"{self.description} × {self.quantity} — {self.line_total} {self.currency_code}"
+
+
+class InvoicePayment(models.Model):
+    """Immutable receipt for a staff-recorded counter or insurer settlement."""
+
+    invoice = models.ForeignKey(
+        Invoice, on_delete=models.PROTECT, related_name="payments"
+    )
+    amount = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    payment_method = models.CharField(
+        max_length=50, choices=Invoice.PAYMENT_METHOD_CHOICES
+    )
+    reference = models.CharField(max_length=100, blank=True)
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_invoice_payments_received",
+    )
+    received_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("received_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=Decimal("0.00")),
+                name="invoice_payment_amount_positive",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("invoice", "received_at"),
+                name="invoice_payment_date_idx",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk and InvoicePayment.objects.filter(pk=self.pk).exists():
+            raise ValidationError("Payment receipts are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Payment receipts are immutable and cannot be deleted.")
+
+    def __str__(self):
+        return f"Receipt #{self.pk} — Invoice #{self.invoice_id} — {self.amount}"
