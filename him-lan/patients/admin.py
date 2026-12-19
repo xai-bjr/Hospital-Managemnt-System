@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
-    ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
+    ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
     Patient, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -388,6 +388,34 @@ class LabOrderItemAdmin(admin.ModelAdmin):
         if not request.user.has_perm("patients.change_laborderitem"):
             queryset = queryset.exclude(status=LabOrderItem.Status.RESULTED)
         return queryset
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ClinicalEncounterAddendum)
+class ClinicalEncounterAddendumAdmin(admin.ModelAdmin):
+    list_display = ("id", "encounter", "reason", "authored_by", "created_at")
+    list_filter = ("created_at",)
+    search_fields = (
+        "encounter__patient__health_id",
+        "encounter__patient__first_name",
+        "encounter__patient__last_name",
+        "reason",
+        "content",
+        "authored_by__username",
+    )
+    list_select_related = ("encounter", "encounter__patient", "authored_by")
+    readonly_fields = tuple(
+        field.name for field in ClinicalEncounterAddendum._meta.fields
+    )
+    date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
         return False
