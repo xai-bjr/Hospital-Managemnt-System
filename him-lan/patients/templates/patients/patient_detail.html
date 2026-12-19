@@ -128,7 +128,7 @@
   <div class="card-header bg-white"><h2 class="h5 mb-0">Laboratory orders</h2></div>
   <div class="list-group list-group-flush">
     {% for item in lab_orders %}<a class="list-group-item list-group-item-action" href="{% url 'lab_order_detail' item.pk %}">
-      <div class="d-flex justify-content-between gap-2"><strong>Accession {{ item.accession_number }}</strong><span>{{ item.status }}</span></div>
+      <div class="d-flex justify-content-between gap-2"><strong>Lab order #{{ item.pk }}</strong><span>{{ item.status }}</span></div>
       <div class="small text-muted">{{ item.ordered_at|date:"d M Y H:i" }} · {{ item.ordering_doctor }}</div>
       <div class="small">{% for line in item.items.all %}{{ line.test.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
     </a>{% endfor %}
