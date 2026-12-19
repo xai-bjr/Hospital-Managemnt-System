@@ -42,7 +42,9 @@ def create_medication_prescription(*, patient, prescriber, actor, encounter=None
 
 @transaction.atomic
 def add_prescription_item(*, prescription, medication, cleaned_data):
-    prescription = MedicationPrescription.objects.select_for_update().get(pk=prescription.pk)
+    prescription = MedicationPrescription.objects.select_for_update().select_related("patient").get(pk=prescription.pk)
+    if not user_can_access_patient(actor, prescription.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     if prescription.status != MedicationPrescription.Status.DRAFT:
         raise ValidationError("Items can only be added to a draft prescription.")
     item = MedicationPrescriptionItem(prescription=prescription, medication=medication, **cleaned_data)
