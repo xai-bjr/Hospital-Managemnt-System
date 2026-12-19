@@ -17,6 +17,11 @@ Base path: `/api/v1/`. Authentication uses Django staff sessions. Browser reques
 | `vital-signs/` | GET, POST, PUT, PATCH | `view_vitalsign`, `add_vitalsign`, `change_vitalsign` |
 | `departments/`, `doctors/`, `wards/`, `beds/` | GET | corresponding `view_...` permission |
 | `invoices/` | GET | `view_invoice` |
+| `clinic-queue/` | GET, POST | `view_clinicqueueentry`, `add_clinicqueueentry` |
+| `clinic-queue/{id}/call/`, `start/`, `cancel/`, `no-show/` | POST | `change_clinicqueueentry` |
+| `clinical-encounters/` | GET | `view_clinicalencounter` |
+| `clinical-encounters/{id}/` | GET, PATCH | `view_clinicalencounter`, `change_clinicalencounter` |
+| `clinical-encounters/{id}/sign/` | POST | `change_clinicalencounter` |
 
 DELETE is disabled for every resource. Admission records are changed only through transfer and discharge actions; clients cannot directly change admission status, ward or bed. Invoices and facility reference resources are read-only through this API.
 
@@ -107,3 +112,37 @@ All identifiers above are fictional examples. Do not use real patient informatio
 - Payment endpoints and online/card data do not exist. The project records only staff-entered counter/insurer settlement in the existing billing prototype.
 
 This API is for synthetic development data only. It is not approved for clinical or production use.
+
+## Outpatient clinic queue and encounters
+
+The daily queue is grouped by doctor and the local HIMS timezone (Asia/Karachi by default). The list endpoint defaults to the current local date; pass date=YYYY-MM-DD to query another day and optionally doctor=<id> to filter one doctor.
+
+Check in a walk-in patient or a same-day scheduled appointment:
+
+```http
+POST /api/v1/clinic-queue/
+Content-Type: application/json
+X-CSRFToken: <csrf-token>
+Cookie: sessionid=<staff-session>; csrftoken=<csrf-token>
+
+{
+  "patient": 12,
+  "doctor": 3,
+  "reason": "Synthetic walk-in visit"
+}
+```
+
+For scheduled appointments, also include an appointment ID. The service verifies that the appointment belongs to the selected patient and doctor, is still scheduled, is booked for the local queue date, and has not already been checked in. Queue numbers are assigned sequentially per doctor per local date. A unique database constraint protects token uniqueness.
+
+Queue actions:
+
+- POST /api/v1/clinic-queue/{id}/call/
+- POST /api/v1/clinic-queue/{id}/start/
+- POST /api/v1/clinic-queue/{id}/cancel/
+- POST /api/v1/clinic-queue/{id}/no-show/
+
+A consultation start creates a draft encounter. Update its clinician-entered sections with PATCH /api/v1/clinical-encounters/{id}/. Sign with POST /api/v1/clinical-encounters/{id}/sign/. Signing requires non-empty assessment and plan fields, marks the linked scheduled appointment completed, and completes the linked queue ticket. A signed encounter cannot be edited through the service, UI or API.
+
+The queue lifecycle is deliberately constrained: Waiting → Called → In consultation → Completed. Waiting or Called tickets may instead become Cancelled or No-show. A queue ticket cannot be completed until its encounter is signed. Cancelling or marking a no-show updates a still-scheduled linked appointment so its doctor time slot is released.
+
+This is a staff-operated administrative workflow, not a triage algorithm, clinical recommendation engine or real-time electronic health record. Signed-note amendments/addenda, row-level access restrictions and production clinical validation are not implemented.
