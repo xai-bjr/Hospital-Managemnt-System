@@ -65,6 +65,7 @@
 {% if encounters %}<span class="badge text-bg-light border">Clinical encounters</span>{% endif %}
           {% if lab_orders %}<span class="badge text-bg-light border">Laboratory</span>{% endif %}
           {% if imaging_orders %}<span class="badge text-bg-light border">Radiology</span>{% endif %}
+          {% if emergency_visits %}<span class="badge text-bg-light border">Emergency</span>{% endif %}
           {% if invoices %}<span class="badge text-bg-light border">Billing</span>{% endif %}
           {% if nursing_observations %}<span class="badge text-bg-light border">Nursing observations</span>{% endif %}
         </div>
@@ -151,6 +152,21 @@
       <div class="small text-muted">{{ item.ordered_at|date:"d M Y H:i" }} · {{ item.ordering_doctor }}</div>
       <div class="small">{% for line in item.items.all %}{{ line.test.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
     </a>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if emergency_visits %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Emergency department visits</h2></div>
+  <div class="list-group list-group-flush">
+    {% for visit in emergency_visits %}
+    <a class="list-group-item list-group-item-action" href="{% url 'emergency_visit_detail' visit.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ visit.visit_number }}</strong><span>{{ visit.status }}</span></div>
+      <div class="small text-muted">{{ visit.arrival_at|date:"d M Y H:i" }} · {{ visit.arrival_mode }}</div>
+      {% with triage=visit.triage_assessments.first %}{% if triage %}<div class="small">Staff-entered triage: {{ triage.acuity }}</div>{% endif %}{% endwith %}
+    </a>
+    {% endfor %}
   </div>
 </section>
 {% endif %}
