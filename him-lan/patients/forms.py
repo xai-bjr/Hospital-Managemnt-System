@@ -75,7 +75,7 @@ class AppointmentForm(forms.ModelForm):
         widgets = {
             "patient": forms.Select(attrs={"class": "form-select"}),
             "doctor": forms.Select(attrs={"class": "form-select"}),
-            "duration_minutes": forms.NumberInput(attrs={"class": "form-control", "min": 5, "max": 240, "step": 5}),
+            "duration_minutes": forms.NumberInput(attrs={"class": "form-control", "min": 5, "max": 240, "step": 1}),
             "status": forms.Select(attrs={"class": "form-select"}),
             "reason": forms.TextInput(attrs={"class": "form-control"}),
         }
