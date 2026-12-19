@@ -2094,3 +2094,212 @@ class PortalAppointmentRequest(models.Model):
 
     def __str__(self):
         return f"Portal appointment request #{self.pk} · {self.account.patient.health_id}"
+
+
+def generate_imaging_accession():
+    """Generate a non-semantic local accession, not a PACS accession."""
+    return f"IMG-{uuid.uuid4().hex[:16].upper()}"
+
+
+class ImagingOrder(models.Model):
+    class Modality(models.TextChoices):
+        XRAY = "X-ray", "X-ray"
+        CT = "CT", "CT"
+        MRI = "MRI", "MRI"
+        ULTRASOUND = "Ultrasound", "Ultrasound"
+        MAMMOGRAPHY = "Mammography", "Mammography"
+        FLUOROSCOPY = "Fluoroscopy", "Fluoroscopy"
+        NUCLEAR = "Nuclear medicine", "Nuclear medicine"
+        PET_CT = "PET/CT", "PET/CT"
+
+    class Priority(models.TextChoices):
+        ROUTINE = "Routine", "Routine"
+        URGENT = "Urgent", "Urgent"
+        STAT = "STAT", "STAT"
+
+    class Status(models.TextChoices):
+        ORDERED = "Ordered", "Ordered"
+        SCHEDULED = "Scheduled", "Scheduled"
+        IN_PROGRESS = "In progress", "In progress"
+        PERFORMED = "Performed", "Performed"
+        REPORTED = "Reported", "Reported"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="imaging_orders")
+    encounter = models.ForeignKey(
+        ClinicalEncounter, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="imaging_orders",
+    )
+    ordering_doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="imaging_orders")
+    accession_number = models.CharField(max_length=24, unique=True, default=generate_imaging_accession, editable=False)
+    modality = models.CharField(max_length=24, choices=Modality.choices)
+    body_site = models.CharField(max_length=120)
+    procedure_name = models.CharField(max_length=180)
+    clinical_indication = models.TextField()
+    priority = models.CharField(max_length=8, choices=Priority.choices, default=Priority.ROUTINE)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ORDERED, db_index=True)
+    requested_at = models.DateTimeField(default=timezone.now, db_index=True)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_imaging_orders_requested",
+    )
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    scheduled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_orders_scheduled",
+    )
+    started_at = models.DateTimeField(null=True, blank=True)
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_orders_started",
+    )
+    performed_at = models.DateTimeField(null=True, blank=True)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_orders_performed",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_orders_cancelled",
+    )
+    cancellation_reason = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-requested_at", "-pk")
+        indexes = [
+            models.Index(fields=("status", "requested_at"), name="img_order_status_date_idx"),
+            models.Index(fields=("patient", "requested_at"), name="img_order_pat_date_idx"),
+        ]
+        permissions = [
+            ("cancel_imagingorder", "Can cancel eligible imaging orders"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patients cannot receive new imaging orders."
+        if self.encounter_id:
+            if self.encounter.patient_id != self.patient_id:
+                errors["encounter"] = "The encounter belongs to a different patient."
+            if self.encounter.status != ClinicalEncounter.Status.SIGNED:
+                errors["encounter"] = "Imaging orders may only link to a signed encounter."
+            if self.encounter.doctor_id != self.ordering_doctor_id:
+                errors["ordering_doctor"] = "The ordering doctor must match the selected encounter."
+        if self.status in {self.Status.SCHEDULED, self.Status.IN_PROGRESS, self.Status.PERFORMED, self.Status.REPORTED}:
+            if not self.scheduled_for or not self.scheduled_by_id:
+                errors["scheduled_for"] = "A scheduled study must record its time and scheduler."
+        if self.status in {self.Status.IN_PROGRESS, self.Status.PERFORMED, self.Status.REPORTED}:
+            if not self.started_at or not self.started_by_id:
+                errors["started_at"] = "A study in progress must record who started it and when."
+        if self.status in {self.Status.PERFORMED, self.Status.REPORTED}:
+            if not self.performed_at or not self.performed_by_id:
+                errors["performed_at"] = "A performed study must record who performed it and when."
+        if self.status == self.Status.REPORTED:
+            if not self.pk or not ImagingReport.objects.filter(
+                order_id=self.pk, status=ImagingReport.Status.VERIFIED
+            ).exists():
+                errors["status"] = "An order can only be reported after independent report verification."
+        if self.status == self.Status.CANCELLED:
+            if not (self.cancelled_at and self.cancelled_by_id and self.cancellation_reason.strip()):
+                errors["cancellation_reason"] = "Cancellation requires an actor, timestamp and reason."
+        elif self.cancelled_at or self.cancelled_by_id or self.cancellation_reason:
+            errors["cancellation_reason"] = "Cancellation details are only allowed on cancelled orders."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous_status = ImagingOrder.objects.filter(pk=self.pk).values_list("status", flat=True).first()
+            if previous_status is not None and previous_status != self.status and not getattr(self, "_allow_status_transition", False):
+                raise ValidationError("Imaging order status must change through the workflow service.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.accession_number} · {self.procedure_name}"
+
+
+class ImagingReport(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "Draft", "Draft"
+        SUBMITTED = "Submitted", "Awaiting verification"
+        VERIFIED = "Verified", "Verified"
+
+    order = models.OneToOneField(ImagingOrder, on_delete=models.PROTECT, related_name="report")
+    technique = models.TextField(blank=True)
+    findings = models.TextField()
+    impression = models.TextField()
+    recommendations = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    authored_at = models.DateTimeField(default=timezone.now)
+    authored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_imaging_reports_authored",
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_reports_submitted",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_imaging_reports_verified",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-authored_at", "-pk")
+        indexes = [models.Index(fields=("status", "authored_at"), name="img_report_status_idx")]
+        permissions = [
+            ("verify_imagingreport", "Can independently verify imaging reports"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.order_id and self.order.status not in {ImagingOrder.Status.PERFORMED, ImagingOrder.Status.REPORTED}:
+            errors["order"] = "A report can only be created for a performed imaging study."
+        if self.status in {self.Status.SUBMITTED, self.Status.VERIFIED}:
+            if not (self.findings.strip() and self.impression.strip()):
+                errors["findings"] = "Submitted reports require findings and an impression."
+            if not (self.submitted_by_id and self.submitted_at):
+                errors["submitted_at"] = "A submitted report must record its author and submission time."
+        elif self.submitted_by_id or self.submitted_at:
+            errors["submitted_at"] = "Submission metadata is only allowed after submission."
+        if self.status == self.Status.VERIFIED:
+            if not self.verified_by_id or not self.verified_at:
+                errors["verified_at"] = "A verified report must record who verified it and when."
+            if self.verified_by_id and self.submitted_by_id == self.verified_by_id:
+                errors["verified_by"] = "The verifier must be different from the report author."
+        elif self.verified_by_id or self.verified_at:
+            errors["verified_at"] = "Verification metadata is only allowed for verified reports."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = ImagingReport.objects.filter(pk=self.pk).values().first()
+            if previous:
+                if previous["status"] == self.Status.VERIFIED:
+                    raise ValidationError("Verified imaging reports are immutable.")
+                if previous["status"] == self.Status.SUBMITTED:
+                    protected = (
+                        "technique", "findings", "impression", "recommendations",
+                        "authored_at", "authored_by_id", "submitted_at", "submitted_by_id",
+                    )
+                    if any(previous[field] != getattr(self, field) for field in protected):
+                        raise ValidationError("Submitted reports are locked pending independent verification.")
+                if previous["status"] != self.status and not getattr(self, "_allow_status_transition", False):
+                    raise ValidationError("Imaging report status must change through the workflow service.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Imaging reports are retained and cannot be deleted.")
+
+    def __str__(self):
+        return f"Report for {self.order.accession_number} ({self.status})"
