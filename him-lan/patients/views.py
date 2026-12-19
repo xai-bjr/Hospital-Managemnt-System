@@ -31,17 +31,18 @@ from .clinic_services import (
 
 from .decorators import staff_permission_required
 from .forms import (
-    AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, PatientForm,
+    AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, NursingObservationForm, PatientForm,
     StockMovementForm, SupplyItemForm, SupplyLotForm,
 )
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
-    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
+    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem, NursingObservation,
     Patient, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
 )
+from .nursing_services import record_nursing_observation
 from .appointment_services import save_appointment
 
 
@@ -302,7 +303,7 @@ def admission_detail(request, pk):
     admission = get_object_or_404(
         Admission.objects.select_related(
             "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
-        ).prefetch_related("transfers"),
+        ).prefetch_related("transfers", "nursing_observations"),
         pk=pk,
     )
     record_view_event(request, "patients.admission", admission.pk)
@@ -311,6 +312,63 @@ def admission_detail(request, pk):
         "transfers": admission.transfers.select_related(
             "from_ward", "from_bed", "to_ward", "to_bed", "performed_by"
         ),
+        "observations": admission.nursing_observations.select_related("recorded_by"),
+        "can_record_observation": (
+            admission.status == Admission.Status.ADMITTED
+            and request.user.has_perm("patients.add_nursingobservation")
+        ),
+    })
+
+
+@staff_permission_required("patients.view_nursingobservation", require_patient_view=True)
+def nursing_station(request):
+    if not request.user.has_perm("patients.view_admission"):
+        raise PermissionDenied
+    admissions = Admission.objects.filter(
+        status=Admission.Status.ADMITTED
+    ).select_related(
+        "patient", "ward", "bed", "attending_doctor"
+    ).prefetch_related("nursing_observations")
+    record_view_event(request, "patients.nursingobservation", "station")
+    return render(request, "patients/nursing_station.html", {
+        "admissions": admissions,
+    })
+
+
+@staff_permission_required("patients.add_nursingobservation", require_patient_view=True)
+def nursing_observation_add(request, pk):
+    if not request.user.has_perm("patients.view_admission"):
+        raise PermissionDenied
+    admission = get_object_or_404(
+        Admission.objects.select_related("patient", "ward", "bed"),
+        pk=pk,
+    )
+    if admission.status != Admission.Status.ADMITTED:
+        messages.error(request, "Observations can only be recorded for an active admission.")
+        return redirect("admission_detail", pk=admission.pk)
+
+    form = NursingObservationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            observation = record_nursing_observation(
+                admission=admission,
+                actor=request.user,
+                cleaned_data=form.cleaned_data,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, f"Nursing observation #{observation.pk} recorded.")
+            return redirect("admission_detail", pk=admission.pk)
+
+    return render(request, "patients/nursing_observation_form.html", {
+        "admission": admission,
+        "form": form,
     })
 
 
