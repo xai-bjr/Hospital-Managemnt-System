@@ -153,6 +153,7 @@ def portal_request_review(request, pk):
                 reviewer=request.user,
                 decision=form.cleaned_data["decision"],
                 decision_note=form.cleaned_data.get("decision_note", ""),
+                assigned_doctor=form.cleaned_data.get("assigned_doctor"),
             )
         except ValidationError as exc:
             messages.error(request, "; ".join(exc.messages))
