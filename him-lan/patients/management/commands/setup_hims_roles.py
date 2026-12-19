@@ -127,6 +127,15 @@ ROLE_PERMISSIONS = {
         "emergencyvisit": ("view", "add", "transition"),
         "emergencytriageassessment": ("view", "add"),
     },
+    "HIMS Operating Theatre": {
+        "patient": ("view",),
+        "surgicalcase": ("view", "add", "change"),
+        "surgicalcaseevent": ("view",),
+        "operatingtheatre": ("view",),
+    },
+    "HIMS Theatre Manager": {
+        "operatingtheatre": ("view", "add", "change", "manage"),
+    },
     "HIMS ICU": {
         "patient": ("view",),
         "admission": ("view",),
