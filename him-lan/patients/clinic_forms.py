@@ -2,6 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from .facility_access import patient_queryset_for_user, filter_patient_linked_queryset
 from .models import Appointment, ClinicalEncounter, Doctor, Patient
 
 
@@ -23,16 +24,21 @@ class ClinicCheckInForm(forms.Form):
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional visit reason'}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         today = timezone.localdate()
-        self.fields['patient'].queryset = Patient.objects.filter(is_active=True).order_by('last_name', 'first_name')
+        self.fields['patient'].queryset = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True)
+        ).order_by('last_name', 'first_name')
         self.fields['doctor'].queryset = Doctor.objects.filter(is_available=True).order_by('last_name', 'first_name')
-        self.fields['appointment'].queryset = Appointment.objects.filter(
-            status=Appointment.Status.SCHEDULED,
-            appointment_date__date=today,
-            clinic_queue_entry__isnull=True,
-        ).select_related('patient', 'doctor').order_by('appointment_date')
+        self.fields['appointment'].queryset = filter_patient_linked_queryset(
+            user,
+            Appointment.objects.filter(
+                status=Appointment.Status.SCHEDULED,
+                appointment_date__date=today,
+                clinic_queue_entry__isnull=True,
+            ).select_related('patient', 'doctor'),
+        ).order_by('appointment_date')
 
     def clean(self):
         cleaned = super().clean()
