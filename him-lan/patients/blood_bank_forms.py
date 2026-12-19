@@ -8,7 +8,7 @@ from .facility_access import (
 )
 from .models import (
     BloodProductAllocation, BloodProductRequest, BloodProductUnit,
-    Department, Doctor, FacilityBranch, Patient,
+    Doctor, Patient,
 )
 from .blood_bank_access import blood_unit_queryset_for_user
 
