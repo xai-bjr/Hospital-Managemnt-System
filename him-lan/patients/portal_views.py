@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
 from .portal_forms import PortalAccountLinkForm, PortalAppointmentRequestForm, PortalRequestReviewForm, PortalRequestCancelForm
-from .models import AuditEvent, PatientPortalAccount, PortalAppointmentRequest
+from .models import AuditEvent, Doctor, PatientPortalAccount, PortalAppointmentRequest
 from .portal_services import (
     cancel_portal_appointment_request, create_portal_appointment_request,
     disable_patient_portal_account, provision_patient_portal_account,
@@ -138,7 +138,7 @@ def portal_request_review_list(request):
     return render(request, "patients/portal_staff_requests.html", {
         "portal_requests": requests,
         "can_review": request.user.has_perm("patients.review_portalappointmentrequest"),
-        "doctors": __import__("patients.models", fromlist=["Doctor"]).Doctor.objects.filter(is_available=True).order_by("last_name", "first_name"),
+        "doctors": Doctor.objects.filter(is_available=True).order_by("last_name", "first_name"),
     })
 
 
