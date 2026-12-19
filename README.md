@@ -21,7 +21,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds and read-only invoices, with per-resource search, ordering and pagination.
 - Inpatient admission, bed transfer and discharge pages and API actions. The shared service layer applies database transactions, prevents duplicate active admissions/bed assignments, updates bed occupancy and retains transfer/discharge history. A data migration converts legacy active patient bed assignments to admissions.
 - Daily outpatient queue with per-doctor token numbers, walk-in and scheduled-appointment check-in, guarded call/start/cancel/no-show transitions, and queue audit events.
-- Clinician-authored outpatient encounter notes with draft/sign workflow, assessment and plan required for signing, signed-record read-only behavior, follow-up fields, and queue completion after signature.
+- Clinician-authored outpatient encounter notes with draft/sign workflow, assessment and plan required for signing, signed-record read-only behavior, follow-up fields, queue completion after signature, and separate attributed append-only addenda that never overwrite the signed note.
 - General non-drug supplies inventory with a catalogue, batch/lot and expiry tracking, low-stock indicators, receive/issue/adjustment ledger service, non-negative stock guard and a dedicated HIMS Stores role. This is not a pharmacy or medication-management system.
 - Manual laboratory workflow with an active test catalogue, patient/encounter-linked orders, accession numbers, specimen collection, processing, staff-entered results and independent second-person verification. No analyzer integration, automated interpretation or critical-result alerting is included.
 - Repeatable synthetic demo-data command (`python manage.py load_hims_demo_data`) and Windows PowerShell setup, run and test scripts for local device testing.
@@ -46,7 +46,7 @@ The command creates/updates groups but does **not** create users, set users as s
 
 ## Not implemented / intentionally disabled
 
-- No automated diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support. The outpatient encounter form only stores clinician-entered documentation; it does not generate clinical advice.
+- No automated diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support. The outpatient encounter form only stores clinician-entered documentation; it does not generate clinical advice. Signed-note addenda are separately attributed and append-only in the application, but do not replace formal clinical governance or tamper-proof audit storage.
 - No real patient processing or approved clinical workflow.
 - No national registry connector, live laboratory analyzer, PACS/DICOM, telemedicine, messaging, HL7 or FHIR provider integration.
 - No nursing dashboard, medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
