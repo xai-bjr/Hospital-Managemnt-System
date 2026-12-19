@@ -15,7 +15,7 @@ class HIMSModelPermissions(DjangoModelPermissions):
     }
 
     def get_required_permissions(self, method, model_cls):
-        if getattr(self, "_view_action", None) in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign"}:
+        if getattr(self, "_view_action", None) in {"discharge", "transfer", "call", "start", "cancel", "no_show", "sign", "save_draft"}:
             method = "PATCH"
         return super().get_required_permissions(method, model_cls)
 
