@@ -20,6 +20,9 @@ ROLE_PERMISSIONS = {
         "invoice": ("view", "add", "change"),
         "invoiceitem": ("view",),
         "invoicepayment": ("view", "add"),
+        "labtestcatalog": ("view", "add", "change"),
+        "laborder": ("view", "add", "change", "cancel"),
+        "laborderitem": ("view", "add", "change", "verify"),
         "auditevent": ("view",),
     },
     "HIMS Front Desk": {
@@ -43,6 +46,15 @@ ROLE_PERMISSIONS = {
         "admissiontransfer": ("view",),
         "clinicqueueentry": ("view", "change"),
         "clinicalencounter": ("view", "add", "change"),
+        "laborder": ("view", "add"),
+        "laborderitem": ("view",),
+    },
+    "HIMS Laboratory": {
+        "patient": ("view",),
+        "doctor": ("view",),
+        "labtestcatalog": ("view",),
+        "laborder": ("view",),
+        "laborderitem": ("view", "change", "verify"),
     },
     "HIMS Stores": {
         "supplyitem": ("view", "add", "change"),
