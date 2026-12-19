@@ -15,6 +15,7 @@ ROLE_PERMISSIONS = {
         "admissiontransfer": ("view",),
         "clinicqueueentry": ("view", "add", "change"),
         "clinicalencounter": ("view", "add", "change"),
+        "clinicalencounteraddendum": ("add",),
         "billingcatalogitem": ("view", "add", "change"),
         "encountercharge": ("view", "add", "change"),
         "invoice": ("view", "add", "change"),
