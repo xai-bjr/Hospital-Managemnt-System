@@ -743,8 +743,19 @@ class ClinicalEncounter(models.Model):
             errors["signed_at"] = "A signed encounter must have a signing timestamp."
         if self.status == self.Status.DRAFT and self.signed_at:
             errors["signed_at"] = "A draft encounter cannot have a signing timestamp."
+        if self.follow_up_date and self.follow_up_date < timezone.localdate():
+            errors["follow_up_date"] = "Follow-up date cannot be in the past."
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk and ClinicalEncounter.objects.filter(
+            pk=self.pk, status=self.Status.SIGNED
+        ).exists():
+            raise ValidationError(
+                "Signed encounters are immutable. Use a separately reviewed addendum workflow."
+            )
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Encounter #{self.pk} — {self.patient} — {self.created_at:%Y-%m-%d}"
