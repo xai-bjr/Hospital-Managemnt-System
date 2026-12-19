@@ -2892,7 +2892,7 @@ class BloodProductUnit(models.Model):
         A = "A", "A"
         B = "B", "B"
         AB = "AB", "AB"
-        O = "O", "O"
+        O_GROUP = "O", "O"
         UNKNOWN = "Unknown", "Not recorded"
 
     class RhType(models.TextChoices):
