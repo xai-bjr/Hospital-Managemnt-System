@@ -10,7 +10,8 @@ from .portal_forms import PortalAccountLinkForm, PortalAppointmentRequestForm, P
 from .models import AuditEvent, PatientPortalAccount, PortalAppointmentRequest
 from .portal_services import (
     cancel_portal_appointment_request, create_portal_appointment_request,
-    provision_patient_portal_account, review_portal_appointment_request,
+    disable_patient_portal_account, provision_patient_portal_account,
+    review_portal_appointment_request,
 )
 
 
@@ -124,7 +125,7 @@ def portal_account_link(request):
                 form.add_error(None, exc)
         else:
             messages.success(request, f"Portal access linked to patient {account.patient.health_id}.")
-            return redirect("portal_request_review_list")
+            return redirect("portal_account_list")
     return render(request, "patients/portal_staff_form.html", {"form": form})
 
 
@@ -137,6 +138,7 @@ def portal_request_review_list(request):
     return render(request, "patients/portal_staff_requests.html", {
         "portal_requests": requests,
         "can_review": request.user.has_perm("patients.review_portalappointmentrequest"),
+        "doctors": __import__("patients.models", fromlist=["Doctor"]).Doctor.objects.filter(is_available=True).order_by("last_name", "first_name"),
     })
 
 
@@ -162,3 +164,30 @@ def portal_request_review(request, pk):
     else:
         messages.error(request, "Choose an action and provide any required explanation.")
     return redirect("portal_request_review_list")
+
+
+@staff_permission_required("patients.view_patientportalaccount", require_patient_view=True)
+def portal_account_list(request):
+    accounts = PatientPortalAccount.objects.select_related(
+        "patient", "user", "identity_verified_by", "disabled_by"
+    ).order_by("-created_at")
+    _audit(request, "patients.patientportalaccount", "list")
+    return render(request, "patients/portal_staff_accounts.html", {
+        "accounts": accounts,
+        "can_disable": request.user.has_perm("patients.manage_patientportalaccount"),
+    })
+
+
+@staff_permission_required("patients.manage_patientportalaccount", require_patient_view=True)
+def portal_account_disable(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    account = get_object_or_404(PatientPortalAccount, pk=pk)
+    reason = request.POST.get("reason", "").strip()
+    try:
+        disable_patient_portal_account(account=account, actor=request.user, reason=reason)
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(request, f"Portal access for {account.patient.health_id} has been disabled.")
+    return redirect("portal_account_list")
