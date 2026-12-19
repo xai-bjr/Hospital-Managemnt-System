@@ -1110,6 +1110,9 @@ class LabOrderItem(models.Model):
             models.Index(fields=("status", "created_at"), name="lab_item_status_date_idx"),
             models.Index(fields=("order", "status"), name="lab_item_order_status_idx"),
         ]
+        permissions = [
+            ("verify_laborderitem", "Can independently verify laboratory results"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(
