@@ -18,6 +18,28 @@
     <div class="col-12"><div class="card card-body"><h2 class="h6">Plan</h2>{{ encounter.plan|linebreaks|default:"—" }}</div></div>
     <div class="col-12"><div class="card card-body"><h2 class="h6">Follow-up</h2>{{ encounter.follow_up_instructions|linebreaks|default:"—" }}{% if encounter.follow_up_date %}<div class="small text-muted mt-2">Date: {{ encounter.follow_up_date|date:"d M Y" }}</div>{% endif %}</div></div>
   </div>
+  <div class="card mt-3">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 mb-0">Signed-note addenda</h2>
+        {% if can_add_addendum %}
+          <a class="btn btn-outline-primary btn-sm" href="{% url 'encounter_addendum_add' encounter.pk %}">Append addendum</a>
+        {% endif %}
+      </div>
+      {% for addendum in addenda %}
+        <article class="border rounded p-3 mb-3">
+          <div class="d-flex flex-wrap justify-content-between gap-2">
+            <strong>{{ addendum.reason }}</strong>
+            <span class="small text-muted">{{ addendum.created_at|date:"d M Y H:i" }}</span>
+          </div>
+          <div class="mt-2">{{ addendum.content|linebreaks }}</div>
+          <div class="small text-muted">Added by {{ addendum.authored_by|default:"Unavailable account" }}</div>
+        </article>
+      {% empty %}
+        <p class="text-muted mb-0">No addenda have been appended to this encounter.</p>
+      {% endfor %}
+    </div>
+  </div>
 {% else %}
   <div class="card"><div class="card-body p-4">
     <form method="post" novalidate>{% csrf_token %}
