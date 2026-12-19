@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from .appointment_services import save_appointment
 from .appointment_utils import find_appointment_conflict
+from .facility_access import user_can_assign_patient_scope
 
 from .models import (
     Admission, AdmissionTransfer, Appointment, Bed, Department, Doctor,
@@ -16,7 +17,7 @@ class PatientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
         fields = (
-            "health_id", "first_name", "last_name", "date_of_birth", "gender",
+            "health_id", "branch", "department", "first_name", "last_name", "date_of_birth", "gender",
             "blood_group", "contact_number", "emergency_contact", "address",
             "insurance_provider", "insurance_policy_number", "allergies",
             "assigned_bed", "admission_date", "is_active",
@@ -30,6 +31,17 @@ class PatientSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        department = attrs.get("department", getattr(self.instance, "department", None))
+        if department and branch and department.branch_id != branch.pk:
+            raise serializers.ValidationError({
+                "department": "Choose a department from the selected branch."
+            })
+        request = self.context.get("request")
+        if request and not user_can_assign_patient_scope(request.user, branch, department):
+            raise serializers.ValidationError({
+                "branch": "You may only register a patient inside your assigned branch or department."
+            })
         first_name = attrs.get("first_name", getattr(self.instance, "first_name", ""))
         last_name = attrs.get("last_name", getattr(self.instance, "last_name", ""))
         dob = attrs.get("date_of_birth", getattr(self.instance, "date_of_birth", None))
