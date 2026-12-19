@@ -1229,20 +1229,12 @@ class ClinicBillingTests(StaffTestCase):
         charge = self.add_charge()
         self.catalog_item.currency_code = "USD"
         self.catalog_item.save(update_fields=("currency_code",))
-        invoice = self.make_invoice_for_existing_charge(charge)
-        self.assertEqual(invoice.currency_code, "PKR")
-
-    def make_invoice_for_existing_charge(self, charge):
         from .billing_services import create_invoice_from_encounter
 
-        # A second posted service line uses the changed catalogue currency.
-        # The invoice service must reject a mixed-currency encounter, while a
-        # single historical price snapshot remains in its original currency.
-        self.catalog_item.currency_code = charge.currency_code
-        self.catalog_item.save(update_fields=("currency_code",))
-        return create_invoice_from_encounter(
+        invoice = create_invoice_from_encounter(
             encounter=self.encounter, actor=self.staff
         )
+        self.assertEqual(invoice.currency_code, "PKR")
 
     def test_void_requires_reason_and_excludes_charge_from_invoice(self):
         from .billing_services import create_invoice_from_encounter, void_encounter_charge
@@ -1344,7 +1336,7 @@ class ClinicBillingTests(StaffTestCase):
         self.assertFalse(invoice.is_paid)
 
     def test_invoiced_charges_and_payment_receipts_are_immutable(self):
-        from .billing_services import create_invoice_from_encounter, record_invoice_payment
+        from .billing_services import record_invoice_payment
 
         invoice = self.make_invoice()
         charge = EncounterCharge.objects.get(encounter=self.encounter)
