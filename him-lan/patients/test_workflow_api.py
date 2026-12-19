@@ -178,6 +178,40 @@ class ClinicWorkflowApiTests(TestCase):
         response = client.get(reverse("api-clinical-encounter-list"))
         self.assertEqual(response.status_code, 403)
 
+    def test_patient_linked_apis_require_patient_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="module-permission-only-reader",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_clinicqueueentry", "view_invoice"),
+        ))
+        client = APIClient()
+        client.force_authenticate(reader)
+
+        queue_response = client.get(reverse("api-clinic-queue-list"))
+        invoice_response = client.get(reverse("api-invoice-list"))
+        self.assertEqual(queue_response.status_code, 403)
+        self.assertEqual(invoice_response.status_code, 403)
+
+    def test_clinic_web_workspace_requires_patient_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="clinic-workspace-only-reader",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(Permission.objects.get(
+            content_type__app_label="patients",
+            codename="view_clinicqueueentry",
+        ))
+        client = APIClient()
+        client.force_authenticate(reader)
+
+        response = client.get(reverse("clinic_queue"))
+        self.assertEqual(response.status_code, 403)
+
     def test_signed_encounter_cannot_be_edited_through_api(self):
         from .clinic_services import (
             check_in_patient,
