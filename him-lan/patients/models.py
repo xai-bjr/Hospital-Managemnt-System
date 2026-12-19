@@ -2282,7 +2282,10 @@ class ImagingReport(models.Model):
 
     def save(self, *args, **kwargs):
         if self.pk:
-            previous = ImagingReport.objects.filter(pk=self.pk).values().first()
+            previous = ImagingReport.objects.filter(pk=self.pk).values(
+                "status", "technique", "findings", "impression", "recommendations",
+                "authored_at", "authored_by_id", "submitted_at", "submitted_by_id",
+            ).first()
             if previous:
                 if previous["status"] == self.Status.VERIFIED:
                     raise ValidationError("Verified imaging reports are immutable.")
