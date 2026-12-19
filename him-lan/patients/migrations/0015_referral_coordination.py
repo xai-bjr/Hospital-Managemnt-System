@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
                     | models.Q(("status", "Cancelled"))
                     | models.Q(("sent_at__isnull", False), ("status__in", ("Sent", "Accepted", "Completed")))
                 ),
-                name="referral_sent_timestamp_state",
+                name="referral_sent_ts",
             ),
         ),
         migrations.AddConstraint(
@@ -61,7 +61,7 @@ class Migration(migrations.Migration):
                     | models.Q(("status", "Cancelled"))
                     | models.Q(("accepted_at__isnull", False), ("status__in", ("Accepted", "Completed")))
                 ),
-                name="referral_accepted_timestamp_state",
+                name="referral_accepted_ts",
             ),
         ),
         migrations.AddConstraint(
@@ -71,7 +71,7 @@ class Migration(migrations.Migration):
                     models.Q(("completed_at__isnull", False), ("status", "Completed"))
                     | models.Q(("completed_at__isnull", True), ("status__in", ("Draft", "Sent", "Accepted", "Cancelled")))
                 ),
-                name="referral_completed_timestamp_state",
+                name="referral_completed_ts",
             ),
         ),
         migrations.AddConstraint(
@@ -81,7 +81,7 @@ class Migration(migrations.Migration):
                     models.Q(("cancelled_at__isnull", False), ("status", "Cancelled"))
                     | models.Q(("cancelled_at__isnull", True), ("status__in", ("Draft", "Sent", "Accepted", "Completed")))
                 ),
-                name="referral_cancelled_timestamp_state",
+                name="referral_cancelled_ts",
             ),
         ),
         migrations.CreateModel(
