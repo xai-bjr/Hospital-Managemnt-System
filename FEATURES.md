@@ -88,7 +88,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## G. Billing, revenue cycle, and insurance (63–74)
 
-63. **Unified episode billing:** **Status: Partially implemented — Decimal invoice line items and staff-recorded settlement; no unified episode billing, tariff engine, tax or accounting reconciliation.** Combine eligible OPD, ER, inpatient, pharmacy, and diagnostic charges into an itemized account.
+63. **Unified episode billing:** **Status: Partially implemented — an active service catalogue, encounter-linked charge lines with price snapshots, reasoned voiding before invoice generation, one invoice per encounter, and staff-recorded partial/full payment receipts are implemented. Tax calculation, credit notes/refunds, insurer claim processing, inpatient/pharmacy/diagnostic consolidation and accounting reconciliation are not implemented.** Combine eligible OPD, ER, inpatient, pharmacy, and diagnostic charges into an itemized account.
 64. **Tariff and package engine:** **Status: Planned — not implemented.** Configure prices by service class and fixed procedure packages.
 65. **Interim bill estimates:** **Status: Planned — not implemented.** Show staff-reviewed running estimates for admitted patients.
 66. **Insurance pre-authorization:** **Status: Partially implemented — Insurance pre-authorization provider contract only; no payer or claims processing is connected.** Track supporting documents and insurer authorization status.
