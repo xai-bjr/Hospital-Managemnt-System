@@ -64,6 +64,7 @@
 
 {% if encounters %}<span class="badge text-bg-light border">Clinical encounters</span>{% endif %}
           {% if lab_orders %}<span class="badge text-bg-light border">Laboratory</span>{% endif %}
+          {% if imaging_orders %}<span class="badge text-bg-light border">Radiology</span>{% endif %}
           {% if invoices %}<span class="badge text-bg-light border">Billing</span>{% endif %}
           {% if nursing_observations %}<span class="badge text-bg-light border">Nursing observations</span>{% endif %}
         </div>
@@ -150,6 +151,20 @@
       <div class="small text-muted">{{ item.ordered_at|date:"d M Y H:i" }} · {{ item.ordering_doctor }}</div>
       <div class="small">{% for line in item.items.all %}{{ line.test.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
     </a>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if imaging_orders %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Radiology and imaging orders</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in imaging_orders %}
+    <a class="list-group-item list-group-item-action" href="{% url 'imaging_order_detail' item.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ item.accession_number }} · {{ item.procedure_name }}</strong><span>{{ item.status }}</span></div>
+      <div class="small text-muted">{{ item.modality }} · {{ item.body_site }} · {{ item.requested_at|date:"d M Y H:i" }}</div>
+    </a>
+    {% endfor %}
   </div>
 </section>
 {% endif %}
