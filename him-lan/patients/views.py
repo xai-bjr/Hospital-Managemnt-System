@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, connection
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -571,12 +571,20 @@ def encounter_billing(request, pk):
         ClinicalEncounter.objects.select_related("patient", "doctor"), pk=pk
     )
     record_view_event(request, "patients.encountercharge", f"encounter:{encounter.pk}")
-    charges = encounter.charges.select_related("billing_item", "invoice", "created_by")
+    charges = list(encounter.charges.select_related("billing_item", "invoice", "created_by"))
     invoice = Invoice.objects.filter(encounter=encounter).first()
+    charge_totals = {}
+    for charge in charges:
+        if charge.status != EncounterCharge.Status.VOIDED:
+            charge_totals[charge.currency_code] = (
+                charge_totals.get(charge.currency_code, Decimal("0.00"))
+                + charge.line_total
+            )
     form = EncounterChargeForm()
     return render(request, "patients/encounter_billing.html", {
         "encounter": encounter,
         "charges": charges,
+        "charge_totals": charge_totals,
         "invoice": invoice,
         "form": form,
         "can_add_charge": request.user.has_perm("patients.add_encountercharge") and invoice is None,
@@ -648,6 +656,20 @@ def billing_dashboard(request):
         "invoices": invoices,
         "catalogue_count": BillingCatalogItem.objects.filter(is_active=True).count()
         if request.user.has_perm("patients.view_billingcatalogitem") else None,
+    })
+
+
+@staff_permission_required("patients.view_encountercharge")
+def billing_encounter_list(request):
+    if not request.user.has_perm("patients.view_patient"):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+    encounters = ClinicalEncounter.objects.select_related(
+        "patient", "doctor"
+    ).annotate(charge_count=Count("charges")).order_by("-created_at")[:100]
+    record_view_event(request, "patients.encountercharge", "encounter-list")
+    return render(request, "patients/billing_encounter_list.html", {
+        "encounters": encounters,
     })
 
 
