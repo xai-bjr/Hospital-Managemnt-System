@@ -47,4 +47,39 @@
     </section>
   </div>
 </div>
+<section class="card mt-3">
+  <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h5 mb-0">Nursing observations</h2>
+    {% if can_record_observation %}
+      <a class="btn btn-primary btn-sm" href="{% url 'nursing_observation_add' admission.pk %}">Record observation</a>
+    {% endif %}
+  </div>
+  <div class="alert alert-warning mx-3 mt-3 mb-0">
+    Manually entered measurements and notes only. The system does not interpret values, calculate risk scores or recommend treatment.
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead><tr>
+        <th>Recorded</th><th>Temp °C</th><th>Heart rate</th><th>Resp. rate</th>
+        <th>Blood pressure</th><th>SpO₂ %</th><th>Pain</th><th>Notes / author</th>
+      </tr></thead>
+      <tbody>
+      {% for observation in observations %}
+        <tr>
+          <td class="text-nowrap">{{ observation.recorded_at|date:"d M Y H:i" }}</td>
+          <td>{{ observation.temperature_c|default:"—" }}</td>
+          <td>{{ observation.heart_rate_bpm|default:"—" }}</td>
+          <td>{{ observation.respiratory_rate_bpm|default:"—" }}</td>
+          <td>{% if observation.systolic_bp_mmhg and observation.diastolic_bp_mmhg %}{{ observation.systolic_bp_mmhg }}/{{ observation.diastolic_bp_mmhg }}{% else %}—{% endif %}</td>
+          <td>{{ observation.oxygen_saturation_percent|default:"—" }}</td>
+          <td>{{ observation.pain_score|default:"—" }}</td>
+          <td><div>{{ observation.notes|default:"—"|linebreaksbr }}</div><div class="small text-muted">{{ observation.recorded_by }}</div></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No nursing observations have been recorded for this admission.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}
