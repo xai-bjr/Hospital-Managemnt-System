@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .models import (
     AuditEvent, Appointment, ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Doctor, Patient,
 )
@@ -21,6 +22,8 @@ def check_in_patient(*, patient, doctor, actor, reason='', appointment=None, arr
     patient = Patient.objects.select_for_update().get(pk=patient.pk)
     if not patient.is_active:
         raise ValidationError({'patient': 'Inactive patient records cannot be checked in.'})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({'patient': 'This patient is outside your assigned facility or department scope.'})
     if not doctor.is_available:
         raise ValidationError({'doctor': 'This doctor is not currently available.'})
 
