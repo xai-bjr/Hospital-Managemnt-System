@@ -3,6 +3,11 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from .facility_access import (
+    facility_branch_queryset_for_user, facility_department_queryset_for_user,
+    facility_scope_enforced, patient_queryset_for_user,
+    user_can_assign_patient_scope,
+)
 from .models import (
     Appointment, Bed, ClinicalEncounter, Department, Doctor, NursingObservation,
     Patient, Referral, StockMovement, SupplyItem, SupplyLot, Ward,
@@ -13,11 +18,13 @@ class PatientForm(forms.ModelForm):
     class Meta:
         model = Patient
         fields = (
-            "first_name", "last_name", "date_of_birth", "gender", "blood_group",
+            "branch", "department", "first_name", "last_name", "date_of_birth", "gender", "blood_group",
             "contact_number", "emergency_contact", "address", "insurance_provider",
             "insurance_policy_number", "allergies",
         )
         widgets = {
+            "branch": forms.Select(attrs={"class": "form-select"}),
+            "department": forms.Select(attrs={"class": "form-select"}),
             "first_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "given-name"}),
             "last_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "family-name"}),
             "date_of_birth": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
@@ -31,8 +38,19 @@ class PatientForm(forms.ModelForm):
             "allergies": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["branch"].queryset = facility_branch_queryset_for_user(user)
+        branch_id = (
+            self.data.get(self.add_prefix("branch"))
+            or getattr(self.instance, "branch_id", None)
+        )
+        self.fields["department"].queryset = facility_department_queryset_for_user(
+            user, branch_id=branch_id or None
+        )
+        if facility_scope_enforced():
+            self.fields["branch"].required = True
 
     def clean_date_of_birth(self):
         date_of_birth = self.cleaned_data.get("date_of_birth")
@@ -46,6 +64,17 @@ class PatientForm(forms.ModelForm):
         last_name = cleaned.get("last_name")
         date_of_birth = cleaned.get("date_of_birth")
         contact_number = cleaned.get("contact_number")
+        branch = cleaned.get("branch", getattr(self.instance, "branch", None))
+        department = cleaned.get("department", getattr(self.instance, "department", None))
+        if department and branch and department.branch_id != branch.pk:
+            self.add_error("department", "Choose a department from the selected branch.")
+        if facility_scope_enforced() and not user_can_assign_patient_scope(
+            self.user, branch, department
+        ):
+            self.add_error(
+                "branch",
+                "You may only register a patient inside your assigned branch or department.",
+            )
         if first_name and last_name and date_of_birth and contact_number:
             duplicates = Patient.objects.filter(
                 first_name__iexact=first_name.strip(),
@@ -83,12 +112,17 @@ class AppointmentForm(forms.ModelForm):
             "reason": forms.TextInput(attrs={"class": "form-control"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        patients = Patient.objects.filter(is_active=True)
+        patients = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True)
+        )
         if self.instance and self.instance.pk and self.instance.patient_id:
-            patients = Patient.objects.filter(
-                Q(is_active=True) | Q(pk=self.instance.patient_id)
+            patients = patient_queryset_for_user(
+                user,
+                Patient.objects.filter(
+                    Q(is_active=True) | Q(pk=self.instance.patient_id)
+                ),
             )
         self.fields["patient"].queryset = patients.order_by("last_name", "first_name")
 
@@ -141,11 +175,12 @@ class AdmissionForm(forms.Form):
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["patient"].queryset = Patient.objects.filter(
-            is_active=True, assigned_bed__isnull=True
-        ).order_by("last_name", "first_name")
+        patients = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True, assigned_bed__isnull=True)
+        )
+        self.fields["patient"].queryset = patients.order_by("last_name", "first_name")
         self.fields["bed"].queryset = Bed.objects.filter(
             is_occupied=False
         ).select_related("ward").order_by("ward__name", "bed_number")
