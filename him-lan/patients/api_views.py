@@ -46,11 +46,11 @@ class AuditedStaffModelViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSe
 
     def perform_create(self, serializer):
         with audit_context(self.request.user.pk, self.request.path):
-            serializer.save()
+            super().perform_create(serializer)
 
     def perform_update(self, serializer):
         with audit_context(self.request.user.pk, self.request.path):
-            serializer.save()
+            super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
         raise MethodNotAllowed("DELETE")
