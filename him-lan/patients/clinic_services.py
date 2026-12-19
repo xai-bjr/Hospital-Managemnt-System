@@ -18,7 +18,7 @@ def _audit(actor, action, label, object_pk, metadata=None):
 def check_in_patient(*, patient, doctor, actor, reason='', appointment=None, arrived_at=None):
     """Create the next per-doctor daily ticket, serializing token allocation."""
     doctor = Doctor.objects.select_for_update().get(pk=doctor.pk)
-    patient = Patient.objects.get(pk=patient.pk)
+    patient = Patient.objects.select_for_update().get(pk=patient.pk)
     if not patient.is_active:
         raise ValidationError({'patient': 'Inactive patient records cannot be checked in.'})
     if not doctor.is_available:
@@ -144,6 +144,12 @@ def sign_clinical_encounter(*, encounter, actor):
     note.full_clean()
     note.save(update_fields=('status', 'signed_at', 'signed_by', 'updated_at'))
     _audit(actor, 'update', 'patients.clinicalencounter', note.pk, {'status': note.status, 'event': 'signed'})
+    if note.appointment_id:
+        appointment = Appointment.objects.select_for_update().get(pk=note.appointment_id)
+        if appointment.status == Appointment.Status.SCHEDULED:
+            appointment.status = Appointment.Status.COMPLETED
+            appointment.save(update_fields=('status',))
+            _audit(actor, 'update', 'patients.appointment', appointment.pk, {'status': appointment.status})
     if note.queue_entry_id:
         transition_queue_entry(
             queue_entry=note.queue_entry,
