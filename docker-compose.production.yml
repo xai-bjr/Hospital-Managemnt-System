@@ -57,6 +57,7 @@ services:
     tmpfs:
       - /var/cache/nginx:rw,noexec,nosuid,size=32m
       - /var/run:rw,noexec,nosuid,size=4m
+      - /etc/nginx/conf.d:rw,noexec,nosuid,size=1m
       - /tmp:rw,noexec,nosuid,size=16m
     security_opt:
       - no-new-privileges:true
