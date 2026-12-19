@@ -64,7 +64,9 @@ urlpatterns = [
     path("portal/", portal_views.patient_portal_dashboard, name="patient_portal_dashboard"),
     path("portal/appointments/request/", portal_views.patient_portal_appointment_request, name="patient_portal_appointment_request"),
     path("portal/appointments/requests/<int:pk>/cancel/", portal_views.patient_portal_request_cancel, name="patient_portal_request_cancel"),
+    path("portal/staff/accounts/", portal_views.portal_account_list, name="portal_account_list"),
     path("portal/staff/accounts/link/", portal_views.portal_account_link, name="portal_account_link"),
+    path("portal/staff/accounts/<int:pk>/disable/", portal_views.portal_account_disable, name="portal_account_disable"),
     path("portal/staff/appointment-requests/", portal_views.portal_request_review_list, name="portal_request_review_list"),
     path("portal/staff/appointment-requests/<int:pk>/review/", portal_views.portal_request_review, name="portal_request_review"),
 ]
