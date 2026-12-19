@@ -48,8 +48,9 @@ class NursingObservationViewSet(viewsets.ModelViewSet):
         )
 
     def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
         self._record_access("list")
-        return super().list(request, *args, **kwargs)
+        return response
 
     def retrieve(self, request, *args, **kwargs):
         observation = self.get_object()
