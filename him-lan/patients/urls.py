@@ -17,6 +17,7 @@ urlpatterns = [
     path("clinic/queue/<int:pk>/action/<slug:action>/", views.clinic_queue_action, name="clinic_queue_action"),
     path("patients/<int:patient_pk>/encounters/", views.patient_encounters, name="patient_encounters"),
     path("encounters/<int:pk>/", views.encounter_edit, name="encounter_edit"),
+    path("encounters/<int:pk>/addenda/add/", views.encounter_addendum_add, name="encounter_addendum_add"),
     path("billing/", views.billing_dashboard, name="billing_dashboard"),
     path("billing/encounters/", views.billing_encounter_list, name="billing_encounter_list"),
     path("laboratory/", views.lab_order_list, name="lab_order_list"),
