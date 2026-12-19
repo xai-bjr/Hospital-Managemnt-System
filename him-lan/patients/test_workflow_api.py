@@ -81,8 +81,8 @@ class ClinicWorkflowApiTests(TestCase):
         )
         encounter = ClinicalEncounter.objects.get(queue_entry_id=entry_id)
 
-        saved = self.client.post(
-            reverse("api-clinical-encounter-save-draft", args=[encounter.pk]),
+        saved = self.client.patch(
+            reverse("api-clinical-encounter-detail", args=[encounter.pk]),
             {
                 "chief_complaint": "Synthetic API complaint",
                 "assessment": "Clinician-entered synthetic assessment",
@@ -210,8 +210,8 @@ class ClinicWorkflowApiTests(TestCase):
         )
         sign_clinical_encounter(encounter=encounter, actor=self.staff)
 
-        response = self.client.post(
-            reverse("api-clinical-encounter-save-draft", args=[encounter.pk]),
+        response = self.client.patch(
+            reverse("api-clinical-encounter-detail", args=[encounter.pk]),
             {"plan": "Attempt to alter signed note"},
             format="json",
         )
