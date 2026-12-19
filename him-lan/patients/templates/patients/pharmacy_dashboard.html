@@ -1,0 +1,24 @@
+{% extends "patients/base.html" %}
+{% block title %}Pharmacy · HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div><h1 class="h3 mb-1">Pharmacy</h1><p class="text-muted mb-0">Medicine catalogue, batches, expiry watch and stock ledger.</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if can_add_medicine %}<a class="btn btn-primary" href="{% url 'medication_add' %}">Add medicine</a>{% endif %}
+    {% if can_add_batch %}<a class="btn btn-outline-primary" href="{% url 'medication_batch_add' %}">Add batch</a>{% endif %}
+    {% if can_record_stock %}<a class="btn btn-outline-primary" href="{% url 'medication_stock_movement_add' %}">Stock movement</a>{% endif %}
+    {% if perms.patients.view_medicationprescription %}<a class="btn btn-outline-dark" href="{% url 'medication_prescription_list' %}">Prescriptions</a>{% endif %}
+  </div>
+</div>
+<div class="alert alert-warning">Prototype workflow only. It does not check interactions, contraindications, dose ranges or clinical suitability. Use synthetic records only.</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">Active catalogue entries</div><div class="display-6">{{ medicines|length }}</div></div></div>
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">Zero-stock entries</div><div class="display-6">{{ low_stock|length }}</div></div></div>
+  <div class="col-md-4"><div class="card p-3"><div class="text-muted small">Batches expiring within 60 days</div><div class="display-6">{{ expiring_batches|length }}</div></div></div>
+</div>
+<div class="card p-3 mb-4"><h2 class="h5">Medicine catalogue and stock</h2><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Medicine</th><th>Code</th><th>Form</th><th>Stock</th><th>Unit</th></tr></thead><tbody>{% for medicine in medicines %}<tr><td><strong>{{ medicine.generic_name }}</strong>{% if medicine.brand_name %}<div class="small text-muted">{{ medicine.brand_name }}</div>{% endif %}<div class="small text-muted">{{ medicine.strength }}</div></td><td>{{ medicine.medication_code }}</td><td>{{ medicine.dosage_form }}</td><td>{{ medicine.on_hand }}</td><td>{{ medicine.dispensing_unit }}</td></tr>{% empty %}<tr><td colspan="5" class="text-muted">No active catalogue entries.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card p-3 h-100"><h2 class="h5">Expiry watch</h2><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Medicine / batch</th><th>Expiry</th><th>Qty</th></tr></thead><tbody>{% for batch in expiring_batches %}<tr><td>{{ batch.medication.generic_name }}<div class="small text-muted">{{ batch.lot_code }}</div></td><td>{{ batch.expiry_date }}</td><td>{{ batch.quantity_on_hand }}</td></tr>{% empty %}<tr><td colspan="3" class="text-muted">No qualifying batches.</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-lg-6"><div class="card p-3 h-100"><h2 class="h5">Recent stock ledger</h2><div class="table-responsive"><table class="table table-sm"><thead><tr><th>When</th><th>Medicine / batch</th><th>Movement</th><th>Qty</th></tr></thead><tbody>{% for movement in movements %}<tr><td>{{ movement.occurred_at|date:"Y-m-d H:i" }}</td><td>{{ movement.batch.medication.generic_name }}<div class="small text-muted">{{ movement.batch.lot_code }}</div></td><td>{{ movement.get_movement_type_display }}</td><td>{{ movement.quantity }}</td></tr>{% empty %}<tr><td colspan="4" class="text-muted">No stock movements yet.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}
