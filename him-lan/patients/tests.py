@@ -13,7 +13,7 @@ from .forms import AppointmentForm, PatientForm
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
-    Invoice, InvoiceItem, LabOrder, LabOrderItem, LabTestCatalog, Patient,
+    Invoice, InvoiceItem, LabOrder, LabOrderItem, LabTestCatalog, NursingObservation, Patient,
     StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
