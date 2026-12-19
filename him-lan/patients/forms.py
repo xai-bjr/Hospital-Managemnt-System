@@ -71,10 +71,11 @@ class AppointmentForm(forms.ModelForm):
 
     class Meta:
         model = Appointment
-        fields = ("patient", "doctor", "appointment_date", "status", "reason")
+        fields = ("patient", "doctor", "appointment_date", "duration_minutes", "status", "reason")
         widgets = {
             "patient": forms.Select(attrs={"class": "form-select"}),
             "doctor": forms.Select(attrs={"class": "form-select"}),
+            "duration_minutes": forms.NumberInput(attrs={"class": "form-control", "min": 5, "max": 240, "step": 5}),
             "status": forms.Select(attrs={"class": "form-select"}),
             "reason": forms.TextInput(attrs={"class": "form-control"}),
         }
@@ -96,24 +97,8 @@ class AppointmentForm(forms.ModelForm):
         self.fields["doctor"].queryset = doctors.order_by("last_name", "first_name")
 
     def clean(self):
-        cleaned = super().clean()
-        doctor = cleaned.get("doctor")
-        appointment_date = cleaned.get("appointment_date")
-        status = cleaned.get("status")
-        if doctor and appointment_date and status == Appointment.Status.SCHEDULED:
-            conflicts = Appointment.objects.filter(
-                doctor=doctor,
-                appointment_date=appointment_date,
-                status=Appointment.Status.SCHEDULED,
-            )
-            if self.instance and self.instance.pk:
-                conflicts = conflicts.exclude(pk=self.instance.pk)
-            if conflicts.exists():
-                self.add_error(
-                    "appointment_date",
-                    "This doctor already has a scheduled appointment at that time.",
-                )
-        return cleaned
+        return super().clean()
+
 
 
 class DepartmentForm(forms.ModelForm):
