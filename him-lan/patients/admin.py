@@ -1,8 +1,9 @@
 from django.contrib import admin, messages
 
 from .models import (
-    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
-    Doctor, Invoice, InvoiceItem, Patient, StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, ClinicalEncounter,
+    ClinicQueueEntry, Department, Doctor, Invoice, InvoiceItem, Patient,
+    StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
 
@@ -218,6 +219,51 @@ class StockMovementAdmin(admin.ModelAdmin):
     readonly_fields = tuple(field.name for field in StockMovement._meta.fields)
     list_select_related = ("lot", "lot__item", "actor")
     date_hierarchy = "occurred_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ClinicQueueEntry)
+class ClinicQueueEntryAdmin(admin.ModelAdmin):
+    list_display = (
+        "queue_date", "queue_number", "patient", "doctor", "status", "arrived_at",
+    )
+    list_filter = ("queue_date", "status", "doctor")
+    search_fields = (
+        "patient__health_id", "patient__first_name", "patient__last_name",
+        "doctor__first_name", "doctor__last_name",
+    )
+    list_select_related = ("patient", "doctor", "appointment", "checked_in_by")
+    readonly_fields = tuple(field.name for field in ClinicQueueEntry._meta.fields)
+    date_hierarchy = "queue_date"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ClinicalEncounter)
+class ClinicalEncounterAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "patient", "doctor", "status", "created_at", "signed_at", "signed_by",
+    )
+    list_filter = ("status", "doctor", "created_at")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient", "doctor", "authored_by", "signed_by")
+    readonly_fields = tuple(field.name for field in ClinicalEncounter._meta.fields)
+    date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
         return False
