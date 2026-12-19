@@ -583,3 +583,168 @@ class StockMovement(models.Model):
 
     def __str__(self):
         return f"{self.get_movement_type_display()} · {self.lot} · {self.quantity}"
+
+
+class ClinicQueueEntry(models.Model):
+    """A daily outpatient queue ticket for a patient and a scheduled doctor."""
+
+    class Status(models.TextChoices):
+        WAITING = "Waiting", "Waiting"
+        CALLED = "Called", "Called"
+        IN_CONSULTATION = "In consultation", "In consultation"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+        NO_SHOW = "No-show", "No-show"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="clinic_queue_entries"
+    )
+    doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="clinic_queue_entries"
+    )
+    appointment = models.OneToOneField(
+        Appointment, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="clinic_queue_entry",
+    )
+    queue_date = models.DateField(default=timezone.localdate, db_index=True)
+    queue_number = models.PositiveIntegerField()
+    reason = models.CharField(max_length=255, blank=True)
+    status = models.CharField(
+        max_length=24, choices=Status.choices, default=Status.WAITING, db_index=True
+    )
+    arrived_at = models.DateTimeField(default=timezone.now)
+    called_at = models.DateTimeField(null=True, blank=True)
+    consultation_started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    checked_in_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_clinic_check_ins",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("queue_date", "doctor__last_name", "queue_number")
+        indexes = [
+            models.Index(
+                fields=("queue_date", "doctor", "status"),
+                name="clinic_queue_day_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("doctor", "queue_date", "queue_number"),
+                name="uniq_doctor_daily_queue_number",
+            ),
+            models.CheckConstraint(
+                condition=Q(queue_number__gte=1),
+                name="clinic_queue_number_positive",
+            ),
+        ]
+        permissions = [
+            ("manage_clinic_queue", "Can manage outpatient clinic queues"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot be checked in."
+        if self.doctor_id and not self.doctor.is_available:
+            errors["doctor"] = "This doctor is not currently available."
+        if self.appointment_id:
+            if self.appointment.patient_id != self.patient_id:
+                errors["appointment"] = "The appointment belongs to a different patient."
+            if self.appointment.doctor_id != self.doctor_id:
+                errors["appointment"] = "The appointment belongs to a different doctor."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Queue {self.queue_number} — {self.patient} — {self.doctor}"
+
+
+class ClinicalEncounter(models.Model):
+    """Clinician-authored outpatient note with a draft and signed lifecycle."""
+
+    class Status(models.TextChoices):
+        DRAFT = "Draft", "Draft"
+        SIGNED = "Signed", "Signed"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="clinical_encounters"
+    )
+    doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="clinical_encounters"
+    )
+    queue_entry = models.OneToOneField(
+        ClinicQueueEntry, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="clinical_encounter",
+    )
+    appointment = models.OneToOneField(
+        Appointment, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="clinical_encounter",
+    )
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True
+    )
+    chief_complaint = models.TextField(blank=True)
+    history_of_present_illness = models.TextField(blank=True)
+    medical_history_review = models.TextField(blank=True)
+    examination = models.TextField(blank=True)
+    assessment = models.TextField(blank=True)
+    plan = models.TextField(blank=True)
+    follow_up_instructions = models.TextField(blank=True)
+    follow_up_date = models.DateField(null=True, blank=True)
+    authored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_encounters_authored",
+    )
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_encounters_signed",
+    )
+    signed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("patient", "created_at"),
+                name="encounter_patient_date_idx",
+            ),
+            models.Index(fields=("doctor", "status"), name="encounter_doctor_status_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Draft", signed_at__isnull=True)
+                    | Q(status="Signed", signed_at__isnull=False)
+                ),
+                name="encounter_sign_state_ok",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.queue_entry_id:
+            if self.queue_entry.patient_id != self.patient_id:
+                errors["queue_entry"] = "The queue ticket belongs to a different patient."
+            if self.queue_entry.doctor_id != self.doctor_id:
+                errors["queue_entry"] = "The queue ticket belongs to a different doctor."
+        if self.appointment_id:
+            if self.appointment.patient_id != self.patient_id:
+                errors["appointment"] = "The appointment belongs to a different patient."
+            if self.appointment.doctor_id != self.doctor_id:
+                errors["appointment"] = "The appointment belongs to a different doctor."
+        if self.status == self.Status.SIGNED and not self.signed_at:
+            errors["signed_at"] = "A signed encounter must have a signing timestamp."
+        if self.status == self.Status.DRAFT and self.signed_at:
+            errors["signed_at"] = "A draft encounter cannot have a signing timestamp."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Encounter #{self.pk} — {self.patient} — {self.created_at:%Y-%m-%d}"
