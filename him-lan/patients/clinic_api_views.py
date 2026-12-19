@@ -9,10 +9,12 @@ from rest_framework.response import Response
 from .api_permissions import HIMSModelPermissions
 from .clinic_api_serializers import (
     ClinicQueueCheckInSerializer, ClinicQueueEntrySerializer,
+    ClinicalEncounterAddendumInputSerializer, ClinicalEncounterAddendumSerializer,
     ClinicalEncounterSerializer,
 )
 from .clinic_services import (
-    save_encounter_draft, sign_clinical_encounter, transition_queue_entry,
+    create_encounter_addendum, save_encounter_draft,
+    sign_clinical_encounter, transition_queue_entry,
 )
 from .models import AuditEvent, ClinicalEncounter, ClinicQueueEntry
 
@@ -158,3 +160,30 @@ class ClinicalEncounterViewSet(viewsets.ModelViewSet):
             detail = getattr(exc, 'message_dict', {'detail': exc.messages})
             raise ValidationError(detail) from exc
         return Response(ClinicalEncounterSerializer(encounter, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=("get", "post"))
+    def addenda(self, request, pk=None):
+        encounter = self.get_object()
+        if request.method == "POST":
+            input_serializer = ClinicalEncounterAddendumInputSerializer(data=request.data)
+            input_serializer.is_valid(raise_exception=True)
+            try:
+                addendum = create_encounter_addendum(
+                    encounter=encounter,
+                    reason=input_serializer.validated_data["reason"],
+                    content=input_serializer.validated_data["content"],
+                    actor=request.user,
+                )
+            except DjangoValidationError as exc:
+                detail = getattr(exc, "message_dict", {"detail": exc.messages})
+                raise ValidationError(detail) from exc
+            return Response(
+                ClinicalEncounterAddendumSerializer(addendum).data,
+                status=201,
+            )
+
+        self._record_access("view", encounter)
+        addenda = encounter.addenda.select_related("authored_by").order_by(
+            "created_at", "pk"
+        )
+        return Response(ClinicalEncounterAddendumSerializer(addenda, many=True).data)
