@@ -17,6 +17,11 @@ from .billing_services import (
     add_encounter_charge, create_invoice_from_encounter,
     record_invoice_payment, void_encounter_charge,
 )
+from .lab_forms import LabCancellationForm, LabOrderForm, LabResultForm
+from .lab_services import (
+    cancel_lab_order, collect_lab_sample, create_lab_order,
+    enter_lab_result, start_lab_processing, verify_lab_result,
+)
 from .clinic_services import (
     check_in_patient, save_encounter_draft, sign_clinical_encounter,
     transition_queue_entry,
@@ -29,8 +34,8 @@ from .forms import (
 )
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
-    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, Patient,
-    StockMovement, SupplyItem, SupplyLot,
+    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
+    LabTestCatalog, Patient, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
@@ -727,3 +732,140 @@ def invoice_payment_add(request, pk):
             f"Receipt #{payment.pk} recorded for {payment.amount} {invoice.currency_code}.",
         )
     return redirect("invoice_detail", pk=pk)
+
+
+@staff_permission_required("patients.view_laborder")
+def lab_order_list(request):
+    record_view_event(request, "patients.laborder", "list")
+    orders = LabOrder.objects.select_related(
+        "patient", "ordering_doctor", "encounter", "ordered_by"
+    ).prefetch_related("items__test").order_by("-ordered_at", "-pk")
+    query = request.GET.get("q", "").strip()
+    if query:
+        orders = orders.filter(
+            Q(patient__health_id__icontains=query)
+            | Q(patient__first_name__icontains=query)
+            | Q(patient__last_name__icontains=query)
+            | Q(items__accession_number__icontains=query)
+            | Q(items__test__name__icontains=query)
+        ).distinct()
+    page_obj = Paginator(orders, 25).get_page(request.GET.get("page"))
+    return render(request, "patients/lab_order_list.html", {
+        "orders": page_obj.object_list, "page_obj": page_obj, "query": query,
+    })
+
+
+@staff_permission_required("patients.add_laborder")
+def lab_order_add(request):
+    form = LabOrderForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            order = create_lab_order(
+                patient=form.cleaned_data["patient"],
+                ordering_doctor=form.cleaned_data["ordering_doctor"],
+                encounter=form.cleaned_data.get("encounter"),
+                tests=form.cleaned_data["tests"],
+                clinical_notes=form.cleaned_data["clinical_notes"],
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, f"Laboratory order #{order.pk} created with {order.items.count()} test(s).")
+            return redirect("lab_order_detail", pk=order.pk)
+    return render(request, "patients/lab_order_form.html", {"form": form})
+
+
+@staff_permission_required("patients.view_laborder")
+def lab_order_detail(request, pk):
+    order = get_object_or_404(
+        LabOrder.objects.select_related("patient", "ordering_doctor", "encounter", "ordered_by"),
+        pk=pk,
+    )
+    record_view_event(request, "patients.laborder", order.pk)
+    can_view_results = request.user.has_perm("patients.view_laborderitem")
+    items = order.items.select_related(
+        "test", "collected_by", "resulted_by", "verified_by"
+    ).order_by("created_at", "pk")
+    return render(request, "patients/lab_order_detail.html", {
+        "order": order,
+        "items": items,
+        "can_view_results": can_view_results,
+        "can_manage_samples": request.user.has_perm("patients.change_laborderitem"),
+        "can_verify_results": request.user.has_perm("patients.verify_laborderitem"),
+        "can_cancel_order": request.user.has_perm("patients.cancel_laborder"),
+        "result_form": LabResultForm(),
+        "cancel_form": LabCancellationForm(),
+    })
+
+
+@staff_permission_required("patients.change_laborderitem")
+def lab_item_action(request, pk, action):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    item = get_object_or_404(LabOrderItem.objects.select_related("order"), pk=pk)
+    try:
+        if action == "collect":
+            item = collect_lab_sample(item=item, actor=request.user)
+        elif action == "start":
+            item = start_lab_processing(item=item, actor=request.user)
+        elif action == "verify":
+            if not request.user.has_perm("patients.verify_laborderitem"):
+                from django.core.exceptions import PermissionDenied
+                raise PermissionDenied
+            item = verify_lab_result(item=item, actor=request.user)
+        else:
+            return JsonResponse({"detail": "Unknown laboratory action."}, status=404)
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(request, f"{item.accession_number}: {item.status}.")
+    return redirect("lab_order_detail", pk=item.order_id)
+
+
+@staff_permission_required("patients.change_laborderitem")
+def lab_result_add(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    item = get_object_or_404(LabOrderItem.objects.select_related("order"), pk=pk)
+    form = LabResultForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a laboratory result before saving.")
+        return redirect("lab_order_detail", pk=item.order_id)
+    try:
+        enter_lab_result(
+            item=item,
+            result_value=form.cleaned_data["result_value"],
+            result_notes=form.cleaned_data["result_notes"],
+            actor=request.user,
+        )
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(request, f"Result entered for {item.accession_number}; it is awaiting independent verification.")
+    return redirect("lab_order_detail", pk=item.order_id)
+
+
+@staff_permission_required("patients.cancel_laborder")
+def lab_order_cancel(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    order = get_object_or_404(LabOrder, pk=pk)
+    form = LabCancellationForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a cancellation reason.")
+        return redirect("lab_order_detail", pk=pk)
+    try:
+        cancel_lab_order(
+            order=order, actor=request.user, reason=form.cleaned_data["reason"]
+        )
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(request, f"Laboratory order #{order.pk} cancelled.")
+    return redirect("lab_order_detail", pk=pk)
