@@ -75,7 +75,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## F. Pharmacy and inventory supply chain (53–62)
 
-53. **FEFO stock logic:** **Status: Partially implemented — general non-drug supply batches and expiry watch only; no pharmacy catalogue, FEFO picking, prescribing or dispensing workflow.** Prefer batches that expire first when dispensing eligible inventory.
+53. **FEFO stock logic:** **Status: Partially implemented — separate medication catalogue, expiry-dated pharmacy batches, attributed stock ledger, signed prescription workflow and transactional FEFO dispensing are implemented. Undated stock is not automatically dispensed. Recall, quarantine, ward sub-stores, supplier reconciliation and controlled-drug workflows remain outstanding.** Prefer batches that expire first when dispensing eligible inventory.
 54. **Controlled-substance vault:** **Status: Planned — not implemented.** Require authorization and retain auditable controlled-drug records.
 55. **Reorder-level triggers:** **Status: Partially implemented — the general-supplies page flags items at or below a configured threshold; automated alerts, purchasing and replenishment workflows are not implemented.** Generate purchasing alerts when stock reaches a configured threshold.
 56. **Generic and brand substitute lookup:** **Status: Planned — not implemented.** Present approved alternatives for clinician or pharmacist review.
