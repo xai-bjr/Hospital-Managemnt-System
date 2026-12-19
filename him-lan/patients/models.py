@@ -1018,6 +1018,190 @@ class ClinicalEncounterAddendum(models.Model):
         return f"Addendum #{self.pk} — encounter #{self.encounter_id}"
 
 
+class Referral(models.Model):
+    """Clinician-authored referral coordination record; no triage or recommendation logic."""
+
+    class Status(models.TextChoices):
+        DRAFT = "Draft", "Draft"
+        SENT = "Sent", "Sent"
+        ACCEPTED = "Accepted", "Accepted"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.PROTECT,
+        related_name="referrals",
+    )
+    encounter = models.ForeignKey(
+        ClinicalEncounter,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="referrals",
+    )
+    referring_doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.PROTECT,
+        related_name="referrals_made",
+    )
+    referred_to_doctor = models.ForeignKey(
+        Doctor,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="referrals_received",
+    )
+    destination_specialty = models.CharField(max_length=120)
+    destination_facility = models.CharField(max_length=160, blank=True)
+    referral_reason = models.TextField()
+    clinical_summary = models.TextField(blank=True)
+    external_reference = models.CharField(max_length=80, blank=True)
+    status = models.CharField(
+        max_length=12,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        db_index=True,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hims_referrals_created",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hims_referrals_updated",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("patient", "created_at"),
+                name="referral_patient_date_idx",
+            ),
+            models.Index(
+                fields=("status", "updated_at"),
+                name="referral_status_updated_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Draft", sent_at__isnull=True)
+                    | Q(status__in=("Sent", "Accepted", "Completed", "Cancelled"), sent_at__isnull=False)
+                ),
+                name="referral_sent_timestamp_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status__in=("Draft", "Sent", "Cancelled"), accepted_at__isnull=True)
+                    | Q(status__in=("Accepted", "Completed"), accepted_at__isnull=False)
+                ),
+                name="referral_accepted_timestamp_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Completed", completed_at__isnull=False)
+                    | Q(status__in=("Draft", "Sent", "Accepted", "Cancelled"), completed_at__isnull=True)
+                ),
+                name="referral_completed_timestamp_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Cancelled", cancelled_at__isnull=False)
+                    | Q(status__in=("Draft", "Sent", "Accepted", "Completed"), cancelled_at__isnull=True)
+                ),
+                name="referral_cancelled_timestamp_state",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.pk and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot receive new referrals."
+        if self.encounter_id and self.patient_id:
+            if self.encounter.patient_id != self.patient_id:
+                errors["encounter"] = "The selected encounter belongs to a different patient."
+        if not self.destination_specialty.strip():
+            errors["destination_specialty"] = "Enter the destination specialty or service."
+        if not self.referral_reason.strip():
+            errors["referral_reason"] = "Enter the clinician's reason for referral."
+        timestamp_state = (
+            (self.status in {self.Status.SENT, self.Status.ACCEPTED, self.Status.COMPLETED, self.Status.CANCELLED}, self.sent_at, "sent_at"),
+            (self.status in {self.Status.ACCEPTED, self.Status.COMPLETED}, self.accepted_at, "accepted_at"),
+            (self.status == self.Status.COMPLETED, self.completed_at, "completed_at"),
+            (self.status == self.Status.CANCELLED, self.cancelled_at, "cancelled_at"),
+        )
+        for required, value, field in timestamp_state:
+            if required and value is None:
+                errors[field] = "This timestamp is required for the selected referral status."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Referral #{self.pk} — {self.patient} — {self.destination_specialty}"
+
+
+class ReferralEvent(models.Model):
+    """Append-only referral hand-off history."""
+
+    class EventType(models.TextChoices):
+        CREATED = "Created", "Created"
+        SENT = "Sent", "Sent"
+        ACCEPTED = "Accepted", "Accepted"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    referral = models.ForeignKey(
+        Referral,
+        on_delete=models.PROTECT,
+        related_name="events",
+    )
+    event_type = models.CharField(max_length=12, choices=EventType.choices)
+    notes = models.TextField(blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="hims_referral_events",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(
+                fields=("referral", "created_at"),
+                name="referral_event_date_idx",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Referral events are immutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Referral events cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.event_type} — referral #{self.referral_id}"
+
+
 class BillingCatalogItem(models.Model):
     """A priced, non-clinical service catalogue entry used for encounter billing."""
 
