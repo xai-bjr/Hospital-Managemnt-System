@@ -4,6 +4,12 @@ from django.core.management.base import BaseCommand
 
 ROLE_PERMISSIONS = {
     "HIMS Administrators": {
+        "medication": ("view", "add", "change"),
+        "medicationbatch": ("view", "add"),
+        "medicationstockmovement": ("view", "add"),
+        "medicationprescription": ("view", "add", "change", "sign", "cancel"),
+        "medicationprescriptionitem": ("view", "add"),
+        "medicationadministration": ("view", "add"),
         "department": ("view", "add", "change"),
         "ward": ("view", "add", "change"),
         "bed": ("view", "add", "change"),
@@ -43,6 +49,9 @@ ROLE_PERMISSIONS = {
         "referralevent": ("view",),
     },
     "HIMS Clinicians": {
+        "medication": ("view",),
+        "medicationprescription": ("view", "add", "change", "sign", "cancel"),
+        "medicationprescriptionitem": ("view", "add"),
         "department": ("view",),
         "doctor": ("view",),
         "patient": ("view",),
@@ -60,6 +69,10 @@ ROLE_PERMISSIONS = {
         "laborderitem": ("view",),
     },
     "HIMS Nursing": {
+        "medication": ("view",),
+        "medicationprescription": ("view",),
+        "medicationprescriptionitem": ("view",),
+        "medicationadministration": ("view", "add"),
         "patient": ("view",),
         "admission": ("view",),
         "nursingobservation": ("view", "add"),
@@ -72,9 +85,21 @@ ROLE_PERMISSIONS = {
         "laborderitem": ("view", "change", "verify"),
     },
     "HIMS Stores": {
+        "medication": ("view",),
+        "medicationbatch": ("view", "add"),
+        "medicationstockmovement": ("view", "add"),
         "supplyitem": ("view", "add", "change"),
         "supplylot": ("view", "add", "change"),
         "stockmovement": ("view", "add"),
+    },
+    "HIMS Pharmacists": {
+        "patient": ("view",),
+        "medication": ("view", "add", "change"),
+        "medicationbatch": ("view", "add"),
+        "medicationstockmovement": ("view", "add"),
+        "medicationprescription": ("view",),
+        "medicationprescriptionitem": ("view",),
+        "medicationadministration": ("view",),
     },
     "HIMS Billing": {
         "patient": ("view",),
