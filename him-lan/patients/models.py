@@ -1100,13 +1100,15 @@ class Referral(models.Model):
             models.CheckConstraint(
                 condition=(
                     Q(status="Draft", sent_at__isnull=True)
-                    | Q(status__in=("Sent", "Accepted", "Completed", "Cancelled"), sent_at__isnull=False)
+                    | Q(status="Cancelled")
+                    | Q(status__in=("Sent", "Accepted", "Completed"), sent_at__isnull=False)
                 ),
                 name="referral_sent_timestamp_state",
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(status__in=("Draft", "Sent", "Cancelled"), accepted_at__isnull=True)
+                    Q(status__in=("Draft", "Sent"), accepted_at__isnull=True)
+                    | Q(status="Cancelled")
                     | Q(status__in=("Accepted", "Completed"), accepted_at__isnull=False)
                 ),
                 name="referral_accepted_timestamp_state",
@@ -1140,7 +1142,7 @@ class Referral(models.Model):
         if not self.referral_reason.strip():
             errors["referral_reason"] = "Enter the clinician's reason for referral."
         timestamp_state = (
-            (self.status in {self.Status.SENT, self.Status.ACCEPTED, self.Status.COMPLETED, self.Status.CANCELLED}, self.sent_at, "sent_at"),
+            (self.status in {self.Status.SENT, self.Status.ACCEPTED, self.Status.COMPLETED}, self.sent_at, "sent_at"),
             (self.status in {self.Status.ACCEPTED, self.Status.COMPLETED}, self.accepted_at, "accepted_at"),
             (self.status == self.Status.COMPLETED, self.completed_at, "completed_at"),
             (self.status == self.Status.CANCELLED, self.cancelled_at, "cancelled_at"),
