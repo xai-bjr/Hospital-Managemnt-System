@@ -229,3 +229,8 @@ Content-Type: application/json
 Allowed transitions are Draft → Sent → Accepted → Completed. Draft, Sent and Accepted referrals may be cancelled; a reason is required. Completed and Cancelled are final states. Each transition records an event, actor and timestamp. The referral event history is application-immutable. The web interface at `/referrals/` provides the same workflow.
 
 Access requires `view_patient` plus `view_referral` for reads, `add_referral` for creation, and `change_referral` for hand-off transitions. HIMS Clinicians can create and progress referrals; HIMS Front Desk can view them. Administrators must assign groups deliberately. No external provider connection, row/branch-level filtering, or production referral governance is implemented.
+
+
+## Pharmacy workflow
+
+Pharmacy is currently exposed through staff web screens only; no public or external pharmacy API is enabled. The stock ledger and staff workflow must not be interpreted as a connected pharmacy vendor integration or a validated clinical prescribing system. See the pharmacy workflow guide for limitations.
