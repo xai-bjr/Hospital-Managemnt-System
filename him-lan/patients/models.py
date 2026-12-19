@@ -794,6 +794,59 @@ class ClinicalEncounter(models.Model):
         return f"Encounter #{self.pk} — {self.patient} — {self.created_at:%Y-%m-%d}"
 
 
+class ClinicalEncounterAddendum(models.Model):
+    """Append-only, attributed amendment attached to an already signed encounter."""
+
+    encounter = models.ForeignKey(
+        ClinicalEncounter,
+        on_delete=models.PROTECT,
+        related_name="addenda",
+    )
+    reason = models.CharField(max_length=500)
+    content = models.TextField()
+    authored_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="hims_encounter_addenda_authored",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(
+                fields=("encounter", "created_at"),
+                name="encounter_addenda_date_idx",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.encounter_id and self.encounter.status != ClinicalEncounter.Status.SIGNED:
+            errors["encounter"] = "Addenda can only be attached to a signed encounter."
+        if not self.reason or not self.reason.strip():
+            errors["reason"] = "Explain why this addendum is being added."
+        if not self.content or not self.content.strip():
+            errors["content"] = "Addendum content cannot be empty."
+        if self.pk:
+            errors["__all__"] = "Addenda are immutable; create a new addendum instead."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Encounter addenda are immutable.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Encounter addenda cannot be deleted.")
+
+    def __str__(self):
+        return f"Addendum #{self.pk} — encounter #{self.encounter_id}"
+
+
 class BillingCatalogItem(models.Model):
     """A priced, non-clinical service catalogue entry used for encounter billing."""
 
