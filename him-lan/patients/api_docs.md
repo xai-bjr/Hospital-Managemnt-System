@@ -182,3 +182,50 @@ Cookie: sessionid=<staff-session>; csrftoken=<csrf-token>
 The observation is attributed to the authenticated user and timestamped by the server. It must be linked to an active admission. Values are checked for basic input ranges and paired blood-pressure entries; these checks do not define clinical normal ranges or provide interpretation. Observations cannot be updated or deleted through the application or API. A correction is another attributed observation with an explanatory note. The endpoints require patient and admission view access; creation additionally requires `add_nursingobservation`. The API does not expose PATCH, PUT or DELETE.
 
 This is a manual documentation workflow, not an electronic bedside device integration, nursing task manager, medication administration record, ICU flowsheet, clinical alert system or validated care process.
+
+
+## Referral coordination
+
+Referrals are clinician-authored coordination records. The application does not decide whether a referral is necessary, select a specialty or facility, assign clinical urgency, or transmit the referral to an external provider.
+
+- GET `/api/v1/referrals/` lists referrals. Optional filters: `patient=<id>` and `status=Draft|Sent|Accepted|Completed|Cancelled`.
+- GET `/api/v1/referrals/<id>/` retrieves a referral and its event history.
+- POST `/api/v1/referrals/` creates a draft referral.
+- POST `/api/v1/referrals/<id>/transition/` performs one allowed hand-off transition.
+
+Example creation:
+
+```http
+POST /api/v1/referrals/
+Content-Type: application/json
+X-CSRFToken: <csrf-token>
+Cookie: sessionid=<staff-session>; csrftoken=<csrf-token>
+
+{
+  "patient": 24,
+  "encounter": 91,
+  "referring_doctor": 7,
+  "referred_to_doctor": 12,
+  "destination_specialty": "Cardiology",
+  "destination_facility": "Synthetic Specialist Centre",
+  "referral_reason": "Clinician-entered reason",
+  "clinical_summary": "Clinician-entered summary",
+  "external_reference": "LOCAL-REF-001"
+}
+```
+
+Example transition:
+
+```http
+POST /api/v1/referrals/15/transition/
+Content-Type: application/json
+
+{
+  "status": "Sent",
+  "notes": "Synthetic hand-off note"
+}
+```
+
+Allowed transitions are Draft → Sent → Accepted → Completed. Draft, Sent and Accepted referrals may be cancelled; a reason is required. Completed and Cancelled are final states. Each transition records an event, actor and timestamp. The referral event history is application-immutable. The web interface at `/referrals/` provides the same workflow.
+
+Access requires `view_patient` plus `view_referral` for reads, `add_referral` for creation, and `change_referral` for hand-off transitions. HIMS Clinicians can create and progress referrals; HIMS Front Desk can view them. Administrators must assign groups deliberately. No external provider connection, row/branch-level filtering, or production referral governance is implemented.
