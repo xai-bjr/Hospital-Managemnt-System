@@ -272,3 +272,8 @@ Work on focused branches, add tests and update the feature-status catalogue when
 ## License
 
 See [LICENSE](LICENSE).
+
+
+## Pharmacy workflow status
+
+A separate prototype pharmacy workflow is available on the development branch. It supports a medicine catalogue, expiry-dated batches, auditable stock receipts/adjustments, clinician-authored prescription drafts, recorded allergy-review attestation, signed prescriptions, FEFO dispensing, and append-only administration events. It does **not** provide clinical decision support, allergy/interaction checking, dose validation, controlled-drug controls, barcode verification, or a validated eMAR. See [PHARMACY_WORKFLOW_GUIDE.md](PHARMACY_WORKFLOW_GUIDE.md). Use synthetic records only.
