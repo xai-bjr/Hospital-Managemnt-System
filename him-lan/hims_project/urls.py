@@ -11,6 +11,7 @@ from patients.api_views import (
 from patients.auth_forms import StaffAuthenticationForm
 from patients.clinic_api_views import ClinicQueueViewSet, ClinicalEncounterViewSet
 from patients.nursing_api_views import NursingObservationViewSet
+from patients.referral_api_views import ReferralViewSet
 
 api_router = DefaultRouter()
 api_router.register("patients", PatientViewSet, basename="api-patient")
@@ -25,6 +26,7 @@ api_router.register("invoices", InvoiceViewSet, basename="api-invoice")
 api_router.register("clinic-queue", ClinicQueueViewSet, basename="api-clinic-queue")
 api_router.register("clinical-encounters", ClinicalEncounterViewSet, basename="api-clinical-encounter")
 api_router.register("nursing-observations", NursingObservationViewSet, basename="api-nursing-observation")
+api_router.register("referrals", ReferralViewSet, basename="api-referral")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
