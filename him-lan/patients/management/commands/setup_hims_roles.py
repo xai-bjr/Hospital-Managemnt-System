@@ -133,6 +133,16 @@ ROLE_PERMISSIONS = {
         "surgicalcaseevent": ("view",),
         "operatingtheatre": ("view",),
     },
+    "HIMS Blood Bank": {
+        "patient": ("view",),
+        "doctor": ("view",),
+        "bloodproductrequest": ("view", "add", "change"),
+        "bloodproductallocation": ("view", "add", "change"),
+        "bloodbankevent": ("view",),
+    },
+    "HIMS Blood Bank Manager": {
+        "bloodproductunit": ("view", "add", "change", "manage"),
+    },
     "HIMS Theatre Manager": {
         "operatingtheatre": ("view", "add", "change", "manage"),
     },
@@ -140,6 +150,10 @@ ROLE_PERMISSIONS = {
         "patient": ("view",),
         "admission": ("view",),
         "icuflowsheetentry": ("view", "add"),
+        "bloodproductunit": ("view", "add", "change", "manage"),
+        "bloodproductrequest": ("view", "add", "change"),
+        "bloodproductallocation": ("view", "add", "change"),
+        "bloodbankevent": ("view",),
     },
     "HIMS Radiology": {
         "patient": ("view",),
