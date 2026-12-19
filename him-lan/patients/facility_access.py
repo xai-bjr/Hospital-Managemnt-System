@@ -84,6 +84,8 @@ PATIENT_RELATION_LOOKUPS = {
     "medicationadministration": "prescription_item__prescription__patient",
     "imagingorder": "patient",
     "imagingreport": "order__patient",
+    "emergencyvisit": "patient",
+    "emergencytriageassessment": "visit__patient",
     "patientportalaccount": "patient",
     "portalappointmentrequest": "account__patient",
     # Facility/department and catalogue records are not patient-owned; module
