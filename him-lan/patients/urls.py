@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views, icu_views, theatre_views
+from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views, icu_views, theatre_views, blood_bank_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -95,4 +95,13 @@ urlpatterns = [
     path("portal/staff/accounts/<int:pk>/disable/", portal_views.portal_account_disable, name="portal_account_disable"),
     path("portal/staff/appointment-requests/", portal_views.portal_request_review_list, name="portal_request_review_list"),
     path("portal/staff/appointment-requests/<int:pk>/review/", portal_views.portal_request_review, name="portal_request_review"),
+    path("blood-bank/", blood_bank_views.blood_bank_inventory, name="blood_bank_inventory"),
+    path("blood-bank/units/add/", blood_bank_views.blood_bank_unit_add, name="blood_bank_unit_add"),
+    path("blood-bank/units/<int:pk>/screen/", blood_bank_views.blood_bank_unit_screening, name="blood_bank_unit_screening"),
+    path("blood-bank/requests/", blood_bank_views.blood_bank_request_list, name="blood_bank_request_list"),
+    path("blood-bank/requests/add/", blood_bank_views.blood_bank_request_add, name="blood_bank_request_add"),
+    path("blood-bank/requests/<int:pk>/", blood_bank_views.blood_bank_request_detail, name="blood_bank_request_detail"),
+    path("blood-bank/requests/<int:pk>/reserve/", blood_bank_views.blood_bank_reserve_unit, name="blood_bank_reserve_unit"),
+    path("blood-bank/allocations/<int:pk>/crossmatch/", blood_bank_views.blood_bank_crossmatch, name="blood_bank_crossmatch"),
+    path("blood-bank/allocations/<int:pk>/issue/", blood_bank_views.blood_bank_issue, name="blood_bank_issue"),
 ]
