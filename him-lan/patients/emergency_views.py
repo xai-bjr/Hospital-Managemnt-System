@@ -53,7 +53,7 @@ def emergency_board(request):
 
 @staff_permission_required("patients.add_emergencyvisit", require_patient_view=True)
 def emergency_visit_add(request):
-    form = EmergencyVisitForm(request.POST or None)
+    form = EmergencyVisitForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             visit = create_emergency_visit(
@@ -96,7 +96,7 @@ def emergency_visit_detail(request, pk):
     return render(request, "patients/emergency_visit_detail.html", {
         "visit": visit,
         "triage_form": EmergencyTriageForm(),
-        "transition_form": EmergencyTransitionForm(patient=visit.patient),
+        "transition_form": EmergencyTransitionForm(patient=visit.patient, user=request.user),
         "can_triage": (
             not terminal and request.user.has_perm("patients.add_emergencytriageassessment")
         ),
