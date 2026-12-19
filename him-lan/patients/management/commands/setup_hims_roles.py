@@ -4,6 +4,8 @@ from django.core.management.base import BaseCommand
 
 ROLE_PERMISSIONS = {
     "HIMS Administrators": {
+        "emergencyvisit": ("view", "add", "change", "transition"),
+        "emergencytriageassessment": ("view", "add"),
         "facilitybranch": ("view", "add", "change", "manage"),
         "stafffacilityscope": ("view", "manage"),
         "imagingorder": ("view", "add", "change", "cancel"),
@@ -58,6 +60,8 @@ ROLE_PERMISSIONS = {
         "referralevent": ("view",),
     },
     "HIMS Clinicians": {
+        "emergencyvisit": ("view", "add", "transition"),
+        "emergencytriageassessment": ("view", "add"),
         "imagingorder": ("view", "add"),
         "imagingreport": ("view",),
         "medication": ("view",),
@@ -115,6 +119,13 @@ ROLE_PERMISSIONS = {
     "HIMS Access Managers": {
         "facilitybranch": ("view", "add", "change", "manage"),
         "stafffacilityscope": ("view", "manage"),
+    },
+    "HIMS Emergency": {
+        "patient": ("view",),
+        "doctor": ("view",),
+        "admission": ("view",),
+        "emergencyvisit": ("view", "add", "transition"),
+        "emergencytriageassessment": ("view", "add"),
     },
     "HIMS Radiology": {
         "patient": ("view",),
