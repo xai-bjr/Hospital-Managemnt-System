@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -275,9 +276,9 @@ class ClinicWorkflowApiTests(TestCase):
         self.assertEqual(encounter.assessment, "Original signed assessment")
         self.assertEqual(encounter.plan, "Original signed plan")
         addendum = ClinicalEncounterAddendum.objects.get(encounter=encounter)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             addendum.save()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             addendum.delete()
 
     def test_encounter_addendum_api_requires_patient_view_permission(self):
