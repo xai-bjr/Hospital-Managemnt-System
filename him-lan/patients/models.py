@@ -14,7 +14,27 @@ def generate_health_id():
     return f"HIM-{uuid.uuid4().hex[:12].upper()}"
 
 
+
+
+class FacilityBranch(models.Model):
+    code = models.CharField(max_length=24, unique=True)
+    name = models.CharField(max_length=160)
+    address = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "code")
+        permissions = [
+            ("manage_facilitybranch", "Can manage facility branches"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
 class Department(models.Model):
+    branch = models.ForeignKey(FacilityBranch, on_delete=models.PROTECT, null=True, blank=True, related_name="departments")
     name = models.CharField(max_length=100)
     head_doctor = models.CharField(max_length=100, blank=True)
     description = models.TextField(blank=True)
@@ -103,6 +123,8 @@ class Doctor(models.Model):
 
 
 class Patient(models.Model):
+    branch = models.ForeignKey(FacilityBranch, on_delete=models.PROTECT, null=True, blank=True, related_name="patients")
+    department = models.ForeignKey(Department, on_delete=models.PROTECT, null=True, blank=True, related_name="patients")
     health_id = models.CharField(
         max_length=16, unique=True, default=generate_health_id, editable=False
     )
@@ -2306,3 +2328,84 @@ class ImagingReport(models.Model):
 
     def __str__(self):
         return f"Report for {self.order.accession_number} ({self.status})"
+
+
+class StaffFacilityScope(models.Model):
+    """Explicit branch-wide, department-scoped, or global staff patient access."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_facility_scopes",
+    )
+    branch = models.ForeignKey(
+        FacilityBranch, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="staff_scopes",
+    )
+    department = models.ForeignKey(
+        Department, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="staff_scopes",
+    )
+    is_global = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_facility_scopes_granted",
+    )
+    granted_at = models.DateTimeField(default=timezone.now)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_facility_scopes_revoked",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("user__username", "branch__code", "department__name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user",), condition=Q(is_global=True),
+                name="staff_scope_global_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("user", "branch"),
+                condition=Q(is_global=False, department__isnull=True),
+                name="staff_scope_branch_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("user", "branch", "department"),
+                condition=Q(is_global=False, department__isnull=False),
+                name="staff_scope_dept_uniq",
+            ),
+        ]
+        permissions = [
+            ("manage_stafffacilityscope", "Can grant and revoke staff facility scopes"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not self.user_id or not self.user.is_staff or not self.user.is_active:
+            errors["user"] = "Facility scopes can only be assigned to active staff accounts."
+        if self.is_global and (self.branch_id or self.department_id):
+            errors["is_global"] = "A global scope cannot also specify a branch or department."
+        if not self.is_global and not self.branch_id:
+            errors["branch"] = "A branch is required unless this is an explicitly global scope."
+        if self.department_id and self.department.branch_id != self.branch_id:
+            errors["department"] = "The department must belong to the selected branch."
+        if self.is_active and (self.revoked_by_id or self.revoked_at or self.revocation_reason):
+            errors["is_active"] = "Active scopes cannot have revocation details."
+        if not self.is_active and not (
+            self.revoked_by_id and self.revoked_at and self.revocation_reason.strip()
+        ):
+            errors["is_active"] = "Revoked scopes require an actor, timestamp and reason."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        if self.is_global:
+            scope = "all branches and departments"
+        elif self.department_id:
+            scope = f"{self.branch.code} / {self.department.name}"
+        else:
+            scope = f"{self.branch.code} / all departments"
+        return f"{self.user} · {scope}"
