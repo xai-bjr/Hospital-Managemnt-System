@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from .facility_access import FacilityScopedQuerysetMixin
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -14,7 +15,7 @@ from .referral_api_serializers import (
 from .referral_services import transition_referral
 
 
-class ReferralViewSet(viewsets.ModelViewSet):
+class ReferralViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     queryset = Referral.objects.select_related(
         "patient", "encounter", "referring_doctor", "referred_to_doctor",
