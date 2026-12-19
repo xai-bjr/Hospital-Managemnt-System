@@ -1628,3 +1628,23 @@ class LaboratoryWorkflowTests(StaffTestCase):
         verify_lab_result(item=item, actor=verifier)
         detail = self.client.get(reverse("lab_order_detail", args=[order.pk]))
         self.assertContains(detail, "HIDDEN-UNVERIFIED-RESULT")
+
+
+    def test_lab_order_rejects_mixed_inactive_and_duplicate_test_selections(self):
+        from .lab_services import create_lab_order
+
+        self.test_b.is_active = False
+        self.test_b.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            create_lab_order(
+                patient=self.patient, ordering_doctor=self.doctor,
+                tests=[self.test_a, self.test_b], actor=self.staff,
+            )
+        self.test_b.is_active = True
+        self.test_b.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            create_lab_order(
+                patient=self.patient, ordering_doctor=self.doctor,
+                tests=[self.test_a, self.test_a], actor=self.staff,
+            )
+        self.assertEqual(LabOrder.objects.count(), 0)
