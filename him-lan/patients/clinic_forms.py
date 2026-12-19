@@ -69,3 +69,24 @@ class ClinicalEncounterForm(forms.ModelForm):
         if follow_up_date and follow_up_date < timezone.localdate():
             raise ValidationError('Follow-up date cannot be in the past.')
         return follow_up_date
+
+class ClinicalEncounterAddendumForm(forms.Form):
+    reason = forms.CharField(
+        max_length=500,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
+    )
+    content = forms.CharField(
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 6}),
+    )
+
+    def clean_reason(self):
+        value = self.cleaned_data["reason"].strip()
+        if not value:
+            raise ValidationError("Explain why this addendum is being added.")
+        return value
+
+    def clean_content(self):
+        value = self.cleaned_data["content"].strip()
+        if not value:
+            raise ValidationError("Addendum content cannot be empty.")
+        return value
