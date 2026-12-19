@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 
 from .models import (
-    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem, BloodProductUnit, BloodProductRequest, BloodProductAllocation, BloodBankEvent,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
     FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, ICUFlowSheetEntry, OperatingTheatre, SurgicalCase, SurgicalCaseEvent, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
@@ -717,6 +717,76 @@ class SurgicalCaseEventAdmin(admin.ModelAdmin):
     list_filter = ("to_status", "occurred_at")
     list_select_related = ("surgical_case", "actor")
     readonly_fields = tuple(field.name for field in SurgicalCaseEvent._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BloodProductUnit)
+class BloodProductUnitAdmin(admin.ModelAdmin):
+    list_display = ("unit_number", "component", "branch", "status", "screening_status", "expires_at")
+    list_filter = ("component", "status", "screening_status", "branch", "expires_at")
+    search_fields = ("unit_number", "branch__name", "storage_location")
+    list_select_related = ("branch", "department", "screened_by", "screening_verified_by")
+    readonly_fields = tuple(field.name for field in BloodProductUnit._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BloodProductRequest)
+class BloodProductRequestAdmin(admin.ModelAdmin):
+    list_display = ("id", "patient", "component", "units_requested", "status", "requested_at")
+    list_filter = ("component", "status", "requested_at")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient", "requested_by", "created_by")
+    readonly_fields = tuple(field.name for field in BloodProductRequest._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BloodProductAllocation)
+class BloodProductAllocationAdmin(admin.ModelAdmin):
+    list_display = ("request", "unit", "status", "compatibility_result", "issued_at")
+    list_filter = ("status", "compatibility_result", "created_at")
+    list_select_related = ("request", "request__patient", "unit")
+    readonly_fields = tuple(field.name for field in BloodProductAllocation._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BloodBankEvent)
+class BloodBankEventAdmin(admin.ModelAdmin):
+    list_display = ("event_type", "unit", "request", "allocation", "actor", "second_person", "occurred_at")
+    list_filter = ("event_type", "occurred_at")
+    list_select_related = ("unit", "request", "allocation", "actor", "second_person")
+    readonly_fields = tuple(field.name for field in BloodBankEvent._meta.fields)
 
     def has_add_permission(self, request):
         return False
