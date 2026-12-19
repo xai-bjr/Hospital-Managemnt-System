@@ -76,6 +76,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='clinicalencounter',
-            constraint=models.CheckConstraint(condition=(models.Q(('status', 'Draft'), ('signed_at__isnull', True)) | models.Q(('status', 'Signed'), ('signed_at__isnull', False))), name='encounter_sign_state_ok'),
+            constraint=models.CheckConstraint(condition=(models.Q(('signed_at__isnull', True), ('status', 'Draft')) | models.Q(('signed_at__isnull', False), ('status', 'Signed'))), name='encounter_sign_state_ok'),
         ),
     ]
