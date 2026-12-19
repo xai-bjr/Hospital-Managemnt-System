@@ -102,6 +102,81 @@ def facility_department_queryset_for_user(user, branch_id=None, queryset=None):
     return queryset.filter(allowed).distinct()
 
 
+
+def theatre_queryset_for_user(user, queryset=None):
+    """Return operating theatres assigned to branches/departments visible to staff."""
+    from .models import OperatingTheatre
+
+    queryset = queryset if queryset is not None else OperatingTheatre.objects.filter(is_active=True)
+    if not facility_scope_enforced():
+        return queryset
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return queryset
+    allowed = Q(pk__in=[])
+    for scope in scopes.select_related("branch", "department"):
+        if scope.branch_id and scope.department_id:
+            allowed |= Q(branch_id=scope.branch_id, department_id=scope.department_id)
+        elif scope.branch_id:
+            allowed |= Q(branch_id=scope.branch_id)
+    return queryset.filter(allowed).distinct()
+
+
+def user_can_access_theatre(user, theatre):
+    if not facility_scope_enforced():
+        return True
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return False
+    if user.is_superuser:
+        return True
+    if not theatre.branch_id:
+        return False
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    return scopes.filter(is_global=True).exists() or scopes.filter(
+        Q(branch_id=theatre.branch_id, department__isnull=True)
+        | Q(branch_id=theatre.branch_id, department_id=theatre.department_id)
+    ).exists()
+
+
+def doctor_queryset_for_user(user, queryset=None):
+    """Restrict clinician choices to departments inside the staff scope."""
+    from .models import Doctor
+
+    queryset = queryset if queryset is not None else Doctor.objects.all()
+    if not facility_scope_enforced():
+        return queryset
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return queryset
+    allowed = Q(pk__in=[])
+    for scope in scopes.select_related("branch", "department"):
+        if scope.branch_id and scope.department_id:
+            allowed |= Q(department_id=scope.department_id)
+        elif scope.branch_id:
+            allowed |= Q(department__branch_id=scope.branch_id)
+    return queryset.filter(allowed).distinct()
+
+
+def user_can_access_doctor(user, doctor):
+    if not facility_scope_enforced():
+        return True
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return False
+    if user.is_superuser:
+        return True
+    if not doctor.department_id or not doctor.department.branch_id:
+        return False
+    return doctor_queryset_for_user(user).filter(pk=doctor.pk).exists()
+
+
 def user_can_assign_patient_scope(user, branch, department=None):
     """Check whether a user may register a patient in the selected branch/department."""
     if not facility_scope_enforced():
