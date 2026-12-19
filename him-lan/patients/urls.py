@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views
+from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views, icu_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -40,6 +40,9 @@ urlpatterns = [
     path("emergency/visits/<int:pk>/", emergency_views.emergency_visit_detail, name="emergency_visit_detail"),
     path("emergency/visits/<int:pk>/triage/", emergency_views.emergency_triage_add, name="emergency_triage_add"),
     path("emergency/visits/<int:pk>/transition/", emergency_views.emergency_visit_transition, name="emergency_visit_transition"),
+    path("icu/", icu_views.icu_station, name="icu_station"),
+    path("icu/admissions/<int:pk>/", icu_views.icu_admission_detail, name="icu_admission_detail"),
+    path("icu/admissions/<int:pk>/flowsheet/add/", icu_views.icu_flowsheet_add, name="icu_flowsheet_add"),
     path("radiology/", radiology_views.imaging_order_list, name="imaging_order_list"),
     path("radiology/orders/add/", radiology_views.imaging_order_add, name="imaging_order_add"),
     path("radiology/orders/<int:pk>/", radiology_views.imaging_order_detail, name="imaging_order_detail"),
