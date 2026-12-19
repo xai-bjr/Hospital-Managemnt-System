@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .models import (
     AuditEvent, ClinicalEncounter, Doctor, LabOrder, LabOrderItem,
     LabTestCatalog, Patient,
@@ -40,6 +41,8 @@ def create_lab_order(*, patient, ordering_doctor, tests, actor, encounter=None, 
     ordering_doctor = Doctor.objects.get(pk=ordering_doctor.pk)
     if not patient.is_active:
         raise ValidationError({'patient': 'Inactive patient records cannot receive new laboratory orders.'})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({'patient': 'This patient is outside your assigned facility or department scope.'})
     if encounter is not None:
         encounter = ClinicalEncounter.objects.get(pk=encounter.pk)
         if encounter.patient_id != patient.pk:
