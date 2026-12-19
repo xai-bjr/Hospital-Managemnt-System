@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -1920,7 +1920,7 @@ class NursingObservationWorkflowTests(StaffTestCase):
             content_type__app_label="patients",
             codename__in=("view_patient", "view_nursingobservation"),
         ))
-        client = self.client_class()
+        client = Client()
         client.force_login(reader)
         response = client.get(reverse("nursing_station"))
         self.assertEqual(response.status_code, 403)
