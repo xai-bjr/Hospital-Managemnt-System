@@ -25,7 +25,7 @@ Every state transition is transactional and audited. A cancellation or no-show u
 
 The consultation start creates one draft encounter for the queue ticket. The clinician can record the chief complaint, history of present illness, medical history review, examination, assessment, plan and follow-up instructions/date. Assessment and plan are required to sign.
 
-Signing records the user and timestamp, changes the encounter to Signed, and completes the queue ticket. The signed record is read-only through the staff UI and REST API; the model blocks ordinary saves after signature. A formal amendment/addendum workflow is not implemented yet.
+Signing records the user and timestamp, changes the encounter to Signed, and completes the queue ticket. The signed record is read-only through the staff UI and REST API; the model blocks ordinary saves after signature. An authorised clinician with patient and encounter view access plus the addendum permission can append a separate, reasoned, attributed addendum. The addendum does not overwrite the signed note and is immutable through the application.
 
 ## Permissions
 
@@ -33,7 +33,7 @@ Signing records the user and timestamp, changes the encounter to Signed, and com
 |---|---|---|
 | HIMS Administrators | View, check in and manage | View, create-by-workflow and edit drafts |
 | HIMS Front Desk | View, check in and manage queue states | No clinical-note access by default |
-| HIMS Clinicians | View and progress queue | View, edit drafts and sign |
+| HIMS Clinicians | View and progress queue | View, edit drafts, sign and append separate addenda |
 
 Roles are permission groups only. An administrator must deliberately assign each staff account to the appropriate group. The current system does not enforce branch-, department-, patient- or clinician-level row restrictions.
 
@@ -45,5 +45,5 @@ See him-lan/patients/api_docs.md for the queue and encounter endpoints, permissi
 
 - No automatic triage or treatment recommendations.
 - No prescription, pharmacy dispensing, medication administration, laboratory or radiology workflow is included in this OPD release.
-- No signed-note amendments/addenda, live queue display board or multi-branch clinic scheduling.
+- No live queue display board, specialty-specific templates, or multi-branch clinic scheduling. Addenda are separate application-level append-only records, not tamper-proof legal audit storage.
 - Synthetic data only. Do not enter real patient information or use this software to deliver care.
