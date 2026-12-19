@@ -1,5 +1,6 @@
 from django import forms
 
+from .facility_access import patient_queryset_for_user, filter_patient_linked_queryset
 from .models import (
     Admission, Doctor, EmergencyTriageAssessment, EmergencyVisit, Patient,
 )
@@ -15,10 +16,10 @@ class EmergencyVisitForm(forms.ModelForm):
             "presenting_complaint": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["patient"].queryset = Patient.objects.filter(
-            is_active=True
+        self.fields["patient"].queryset = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True)
         ).order_by("last_name", "first_name")
 
 
@@ -72,6 +73,5 @@ class EmergencyTransitionForm(forms.Form):
         self.fields["assigned_doctor"].queryset = Doctor.objects.filter(
             is_available=True
         ).order_by("last_name", "first_name")
-        self.fields["admission"].queryset = Admission.objects.select_related(
-            "patient"
-        ).filter(patient=patient).order_by("-pk") if patient else Admission.objects.none()
+        admissions = Admission.objects.select_related("patient").filter(patient=patient) if patient else Admission.objects.none()
+        self.fields["admission"].queryset = filter_patient_linked_queryset(None, admissions).order_by("-pk")
