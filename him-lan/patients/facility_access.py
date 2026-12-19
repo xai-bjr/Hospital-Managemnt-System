@@ -261,11 +261,58 @@ PATIENT_RELATION_LOOKUPS = {
 }
 
 
+
+def facility_resource_queryset_for_user(
+    user, queryset, *, branch_lookup="branch_id", department_lookup="department_id"
+):
+    """Filter non-patient resources through branch/department grants."""
+    if not facility_scope_enforced():
+        return queryset
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return queryset
+    allowed = Q(pk__in=[])
+    for scope in scopes.select_related("branch", "department"):
+        if not scope.branch_id:
+            continue
+        if scope.department_id:
+            allowed |= Q(**{
+                branch_lookup: scope.branch_id,
+                department_lookup: scope.department_id,
+            })
+        else:
+            allowed |= Q(**{branch_lookup: scope.branch_id})
+    return queryset.filter(allowed).distinct()
+
+
+def user_can_access_ward(user, ward):
+    return facility_resource_queryset_for_user(
+        user, type(ward).objects.filter(pk=ward.pk)
+    ).exists()
+
+
 def filter_patient_linked_queryset(user, queryset):
     """Filter any mapped patient-linked queryset by the user's active scopes."""
     if not facility_scope_enforced():
         return queryset
     model_name = queryset.model._meta.model_name
+    resource_lookups = {
+        "ward": ("branch_id", "department_id"),
+        "bed": ("ward__branch_id", "ward__department_id"),
+        "doctor": ("department__branch_id", "department_id"),
+        "bloodproductunit": ("branch_id", "department_id"),
+    }
+    if model_name in resource_lookups:
+        branch_lookup, department_lookup = resource_lookups[model_name]
+        return facility_resource_queryset_for_user(
+            user, queryset,
+            branch_lookup=branch_lookup,
+            department_lookup=department_lookup,
+        )
     if model_name not in PATIENT_RELATION_LOOKUPS:
         # Do not accidentally expose an unmapped patient-linked resource.
         return queryset.none()
