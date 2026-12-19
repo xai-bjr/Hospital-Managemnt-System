@@ -6,21 +6,28 @@ from django.utils import timezone
 from .models import Patient, PatientPortalAccount, PortalAppointmentRequest, Doctor
 
 
-class PortalAccountLinkForm(forms.ModelForm):
+class PortalAccountLinkForm(forms.Form):
+    user = forms.ModelChoiceField(
+        queryset=get_user_model().objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+        label="Existing non-staff login",
+    )
+    patient = forms.ModelChoiceField(
+        queryset=Patient.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    verification_method = forms.ChoiceField(
+        choices=PatientPortalAccount.VerificationMethod.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    verification_note = forms.CharField(
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+        help_text="Record the verification method and outcome only. Never enter document numbers or copies.",
+    )
     consent_confirmed = forms.BooleanField(
         required=True,
         label="Patient or authorized representative consent has been recorded",
     )
-
-    class Meta:
-        model = PatientPortalAccount
-        fields = ("user", "patient", "verification_method", "verification_note")
-        widgets = {
-            "user": forms.Select(attrs={"class": "form-select"}),
-            "patient": forms.Select(attrs={"class": "form-select"}),
-            "verification_method": forms.Select(attrs={"class": "form-select"}),
-            "verification_note": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
-        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
