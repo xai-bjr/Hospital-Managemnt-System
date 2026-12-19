@@ -1,0 +1,10 @@
+{% extends 'patients/base.html' %}
+{% block title %}ICU station | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><h1 class="h3 mb-1">ICU flowsheet station</h1><p class="text-muted mb-0">Active admissions assigned to wards configured as ICU.</p></div>
+<div class="alert alert-warning">Manual documentation only. This workspace does not ingest monitor or ventilator data, interpret measurements, calculate scores, issue alarms or recommend care. Follow approved bedside and escalation protocols.</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Patient</th><th>Ward / bed</th><th>Attending clinician</th><th>Latest entry</th><th></th></tr></thead><tbody>
+{% for admission in admissions %}<tr><td><strong>{{ admission.patient.first_name }} {{ admission.patient.last_name }}</strong><div class="small text-muted">{{ admission.patient.health_id }}</div></td><td>{{ admission.ward.name }} / {{ admission.bed.bed_number }}</td><td>{{ admission.attending_doctor|default:"Not assigned" }}</td><td>{% with latest=admission.icu_flowsheet_entries.all.0 %}{% if latest %}{{ latest.recorded_at|date:"d M Y H:i" }} · {{ latest.get_parameter_display }}{% else %}None recorded{% endif %}{% endwith %}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'icu_admission_detail' admission.pk %}">Open flowsheet</a></td></tr>
+{% empty %}<tr><td colspan="5" class="text-center text-muted py-5">No active ICU admissions are visible in your assigned scope.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
