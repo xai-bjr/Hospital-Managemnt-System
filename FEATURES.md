@@ -4,7 +4,7 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## Status summary
 
-**Partially implemented:** 1, 4 (interface only), 7, 8, 11, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (interface only), 47 (interface only), 53 (general supplies batches/expiry only; no pharmacy FEFO), 55 (low-stock indicator only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
+**Partially implemented:** 1, 4 (interface only), 7, 8, 11, 17, 23, 35 (resource interface only), 41 (dispatch interface only), 43 (manual order/result workflow; no live analyzer interface), 44 (manual specimen accession and collection), 47 (interface only), 53 (general supplies batches/expiry only; no pharmacy FEFO), 55 (low-stock indicator only), 63, 66 (interface only), 75 (roster interface only), 84 (interface only), 91, 93, 98 and 100 (local SQLite backup tooling only). **Intentionally excluded:** 90. All remaining items are **planned and not implemented**. The README explains each prototype boundary.
 
 ## A. Patient registration and front desk (1–10)
 
@@ -62,8 +62,8 @@ Every numbered item below has an explicit status. “Partially implemented” de
 
 ## E. Diagnostics: laboratory and radiology (43–52)
 
-43. **Analyzer interfacing:** **Status: Partially implemented — a laboratory provider Protocol exists; no analyzer or laboratory provider is connected.** Exchange diagnostic orders and results with supported laboratory instruments.
-44. **Barcode sample tracking:** **Status: Planned — not implemented.** Track specimens from collection through processing and disposal.
+43. **Analyzer interfacing:** **Status: Partially implemented — manual laboratory test ordering, specimen tracking, result entry and independent verification are available; the laboratory provider Protocol remains an integration boundary only. No analyzer, external laboratory or result-import connection is configured.** Exchange diagnostic orders and results with supported laboratory instruments.
+44. **Barcode sample tracking:** **Status: Partially implemented — each manually ordered test receives a unique accession number and records specimen type, collection actor/time and processing status. Barcode printing/scanning, tube labels and disposal workflow are not implemented.** Track specimens from collection through processing and disposal.
 45. **Critical-value alerts:** **Status: Planned — not implemented.** Notify responsible clinicians of configured critical results.
 46. **Delta-check validation:** **Status: Planned — not implemented.** Flag significant changes against a patient's historical values.
 47. **PACS and DICOM viewer:** **Status: Partially implemented — an imaging/PACS provider Protocol exists; no DICOM viewer or PACS provider is connected.** View supported medical images through an authorized imaging workflow.
