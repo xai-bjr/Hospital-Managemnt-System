@@ -175,9 +175,9 @@ def patient_detail(request, pk):
     if request.user.has_perm("patients.view_laborder"):
         context["lab_orders"] = LabOrder.objects.filter(
             patient=patient
-        ).select_related("ordered_by").prefetch_related(
+        ).select_related("ordered_by", "ordering_doctor").prefetch_related(
             "items__test"
-        ).order_by("-created_at")[:20]
+        ).order_by("-ordered_at")[:20]
         record_view_event(request, "patients.laborder", patient.pk)
 
     if request.user.has_perm("patients.view_invoice"):
