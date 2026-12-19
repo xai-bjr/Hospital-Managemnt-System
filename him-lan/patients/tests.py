@@ -1568,7 +1568,10 @@ class LaboratoryWorkflowTests(StaffTestCase):
                 "clinical_notes": "Synthetic browser order",
             },
         )
-        self.assertRedirects(response, reverse("lab_order_detail", args=[order.pk + 1]))
+        second_order = LabOrder.objects.exclude(pk=order.pk).get()
+        self.assertRedirects(
+            response, reverse("lab_order_detail", args=[second_order.pk])
+        )
         self.assertEqual(LabOrder.objects.count(), 2)
 
     def test_lab_role_can_verify_but_clinicians_only_view_results(self):
