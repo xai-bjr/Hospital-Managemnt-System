@@ -3,7 +3,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import MethodNotAllowed, ValidationError
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from .api_permissions import HIMSModelPermissions
@@ -32,6 +32,8 @@ class ClinicQueueViewSet(viewsets.ModelViewSet):
     ordering = ('queue_date', 'doctor__last_name', 'queue_number')
 
     def get_queryset(self):
+        if not self.request.user.has_perm('patients.view_patient'):
+            raise PermissionDenied('Patient-record access permission is required.')
         queryset = super().get_queryset()
         if self.action == 'list':
             raw_date = self.request.query_params.get('date')
@@ -107,6 +109,11 @@ class ClinicalEncounterViewSet(viewsets.ModelViewSet):
     ).all()
     serializer_class = ClinicalEncounterSerializer
     http_method_names = ['get', 'patch', 'post', 'head', 'options']
+
+    def get_queryset(self):
+        if not self.request.user.has_perm('patients.view_patient'):
+            raise PermissionDenied('Patient-record access permission is required.')
+        return super().get_queryset()
     search_fields = ('patient__health_id', 'patient__first_name', 'patient__last_name', 'doctor__last_name')
     ordering_fields = ('created_at', 'status', 'signed_at')
     ordering = ('-created_at',)
