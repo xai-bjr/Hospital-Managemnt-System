@@ -57,7 +57,7 @@ def check_in_patient(*, patient, doctor, actor, reason='', appointment=None, arr
 def transition_queue_entry(*, queue_entry, target_status, actor):
     """Apply only valid outpatient queue transitions and retain their timestamps."""
     entry = ClinicQueueEntry.objects.select_for_update().select_related(
-        'patient', 'doctor', 'appointment'
+        'patient', 'doctor'
     ).get(pk=queue_entry.pk)
     transitions = {
         ClinicQueueEntry.Status.WAITING: {
@@ -145,7 +145,7 @@ def save_encounter_draft(*, encounter, actor, cleaned_data):
 @transaction.atomic
 def sign_clinical_encounter(*, encounter, actor):
     """Sign a reviewed note and complete its associated queue ticket."""
-    note = ClinicalEncounter.objects.select_for_update().select_related('queue_entry').get(pk=encounter.pk)
+    note = ClinicalEncounter.objects.select_for_update().get(pk=encounter.pk)
     if note.status != ClinicalEncounter.Status.DRAFT:
         raise ValidationError('This encounter has already been signed.')
     if not note.assessment.strip() or not note.plan.strip():
