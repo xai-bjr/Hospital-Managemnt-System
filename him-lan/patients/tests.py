@@ -161,6 +161,81 @@ class PatientWorkflowTests(StaffTestCase):
         self.assertTrue(patient.is_active)
 
 
+class PatientChartTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Chart",
+            last_name="Synthetic",
+            contact_number="03000000000",
+            allergies="Synthetic example allergy note",
+        )
+        department = Department.objects.create(name="Chart Test Clinic")
+        doctor = Doctor.objects.create(
+            first_name="Morgan",
+            last_name="Clinician",
+            department=department,
+            specialization="General practice",
+            phone="03000000001",
+        )
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=doctor,
+            appointment_date=timezone.now() + timezone.timedelta(days=1),
+            reason="Synthetic chart appointment reason",
+        )
+        invoice = Invoice.objects.create(patient=self.patient)
+        InvoiceItem.objects.create(
+            invoice=invoice,
+            description="Synthetic chart invoice item",
+            cost=Decimal("125.00"),
+        )
+
+    def test_chart_shows_only_sections_authorised_for_full_staff_user(self):
+        response = self.client.get(
+            reverse("patient_detail", args=[self.patient.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.patient.health_id)
+        self.assertContains(response, "Synthetic example allergy note")
+        self.assertContains(response, "Synthetic chart appointment reason")
+        self.assertContains(response, "Synthetic chart invoice item")
+        self.assertContains(response, "Appointments")
+        self.assertContains(response, "Invoices and receipts")
+        self.assertTrue(AuditEvent.objects.filter(
+            actor=self.staff,
+            action="view",
+            model_label="patients.patient",
+            object_pk=str(self.patient.pk),
+        ).exists())
+
+    def test_patient_profile_permission_does_not_expose_other_modules(self):
+        reader = get_user_model().objects.create_user(
+            username="patient-profile-only",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(Permission.objects.get(
+            content_type__app_label="patients",
+            codename="view_patient",
+        ))
+        client = Client()
+        client.force_login(reader)
+        response = client.get(
+            reverse("patient_detail", args=[self.patient.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.patient.health_id)
+        self.assertNotContains(response, "Appointments")
+        self.assertNotContains(response, "Synthetic chart appointment reason")
+        self.assertNotContains(response, "Synthetic chart invoice item")
+        self.assertNotContains(response, "Invoices and receipts")
+
+    def test_patient_chart_returns_404_for_unknown_record(self):
+        response = self.client.get(reverse("patient_detail", args=[999999]))
+        self.assertEqual(response.status_code, 404)
+
+
 class BedAndWardTests(StaffTestCase):
     def test_patient_assignment_updates_bed_occupancy(self):
         ward = Ward.objects.create(name="Ward A", ward_type="General", capacity=1)
