@@ -6,6 +6,7 @@ from django.utils import timezone
 from .facility_access import (
     facility_branch_queryset_for_user, facility_department_queryset_for_user,
     facility_scope_enforced, filter_patient_linked_queryset, patient_queryset_for_user,
+    facility_resource_queryset_for_user, doctor_queryset_for_user,
     user_can_assign_patient_scope,
 )
 from .models import (
@@ -131,7 +132,9 @@ class AppointmentForm(forms.ModelForm):
             doctors = Doctor.objects.filter(
                 Q(is_available=True) | Q(pk=self.instance.doctor_id)
             )
-        self.fields["doctor"].queryset = doctors.order_by("last_name", "first_name")
+        self.fields["doctor"].queryset = doctor_queryset_for_user(
+            user, doctors
+        ).order_by("last_name", "first_name")
 
     def clean(self):
         return super().clean()
@@ -181,11 +184,14 @@ class AdmissionForm(forms.Form):
             user, Patient.objects.filter(is_active=True, assigned_bed__isnull=True)
         )
         self.fields["patient"].queryset = patients.order_by("last_name", "first_name")
-        self.fields["bed"].queryset = Bed.objects.filter(
-            is_occupied=False
-        ).select_related("ward").order_by("ward__name", "bed_number")
-        self.fields["attending_doctor"].queryset = Doctor.objects.filter(
-            is_available=True
+        self.fields["bed"].queryset = facility_resource_queryset_for_user(
+            user,
+            Bed.objects.filter(is_occupied=False).select_related("ward"),
+            branch_lookup="ward__branch_id",
+            department_lookup="ward__department_id",
+        ).order_by("ward__name", "bed_number")
+        self.fields["attending_doctor"].queryset = doctor_queryset_for_user(
+            user, Doctor.objects.filter(is_available=True)
         ).order_by("last_name", "first_name")
 
 
@@ -199,11 +205,14 @@ class BedTransferForm(forms.Form):
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["bed"].queryset = Bed.objects.filter(
-            is_occupied=False
-        ).select_related("ward").order_by("ward__name", "bed_number")
+        self.fields["bed"].queryset = facility_resource_queryset_for_user(
+            user,
+            Bed.objects.filter(is_occupied=False).select_related("ward"),
+            branch_lookup="ward__branch_id",
+            department_lookup="ward__department_id",
+        ).order_by("ward__name", "bed_number")
 
 
 class DischargeForm(forms.Form):
