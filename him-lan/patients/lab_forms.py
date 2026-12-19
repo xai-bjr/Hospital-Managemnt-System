@@ -38,7 +38,7 @@ class LabOrderForm(forms.Form):
         ).order_by('last_name', 'first_name')
         self.fields['encounter'].queryset = ClinicalEncounter.objects.filter(
             status=ClinicalEncounter.Status.SIGNED
-        ).select_related('patient', 'doctor').order_by('-created_at')[:250]
+        ).select_related('patient', 'doctor').order_by('-created_at')
         self.fields['tests'].queryset = LabTestCatalog.objects.filter(
             is_active=True
         ).order_by('name')
