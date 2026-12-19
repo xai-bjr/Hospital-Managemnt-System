@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    Patient, StockMovement, SupplyItem,
+    Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
 )
 
@@ -443,6 +443,58 @@ class NursingObservationAdmin(admin.ModelAdmin):
     list_select_related = ("admission", "admission__patient", "recorded_by")
     readonly_fields = tuple(field.name for field in NursingObservation._meta.fields)
     date_hierarchy = "recorded_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Referral)
+class ReferralAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "patient", "destination_specialty", "destination_facility",
+        "referring_doctor", "status", "created_at",
+    )
+    list_filter = ("status", "destination_specialty", "created_at")
+    search_fields = (
+        "patient__health_id", "patient__first_name", "patient__last_name",
+        "destination_specialty", "destination_facility", "referral_reason",
+        "external_reference",
+    )
+    list_select_related = (
+        "patient", "referring_doctor", "referred_to_doctor", "created_by",
+    )
+    readonly_fields = tuple(field.name for field in Referral._meta.fields)
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReferralEvent)
+class ReferralEventAdmin(admin.ModelAdmin):
+    list_display = ("referral", "event_type", "actor", "created_at")
+    list_filter = ("event_type", "created_at")
+    search_fields = (
+        "referral__patient__health_id",
+        "referral__destination_specialty",
+        "notes",
+        "actor__username",
+    )
+    list_select_related = ("referral", "referral__patient", "actor")
+    readonly_fields = tuple(field.name for field in ReferralEvent._meta.fields)
+    date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
         return False
