@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    ImagingOrder, ImagingReport, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -563,3 +563,35 @@ class MedicationAdministrationAdmin(PharmacyReadOnlyAdmin):
     list_filter = ("status", "administered_at")
     search_fields = ("prescription_item__prescription__patient__health_id", "recorded_by__username")
     readonly_fields = tuple(field.name for field in MedicationAdministration._meta.fields)
+
+
+class ImagingReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ImagingOrder)
+class ImagingOrderAdmin(ImagingReadOnlyAdmin):
+    list_display = (
+        "accession_number", "patient", "modality", "procedure_name",
+        "priority", "status", "requested_at",
+    )
+    list_filter = ("modality", "priority", "status", "requested_at")
+    search_fields = ("accession_number", "patient__health_id", "procedure_name", "body_site")
+    list_select_related = ("patient", "ordering_doctor", "requested_by")
+    readonly_fields = tuple(field.name for field in ImagingOrder._meta.fields)
+
+
+@admin.register(ImagingReport)
+class ImagingReportAdmin(ImagingReadOnlyAdmin):
+    list_display = ("order", "status", "authored_by", "submitted_by", "verified_by", "authored_at")
+    list_filter = ("status", "authored_at")
+    search_fields = ("order__accession_number", "order__patient__health_id")
+    list_select_related = ("order", "authored_by", "submitted_by", "verified_by")
+    readonly_fields = tuple(field.name for field in ImagingReport._meta.fields)
