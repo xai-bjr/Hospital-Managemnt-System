@@ -3,7 +3,6 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
 
 from .middleware import audit_context, current_audit_context
 from .models import Patient, StaffFacilityScope
