@@ -5,7 +5,8 @@ from .middleware import current_audit_context
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Invoice, InvoiceItem,
     Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
-    MedicationPrescriptionItem, MedicationStockMovement, Patient, StockMovement,
+    MedicationPrescriptionItem, MedicationStockMovement, Patient, PatientPortalAccount,
+    PortalAppointmentRequest, StockMovement,
     SupplyItem, SupplyLot, VitalSign,
 )
 
@@ -99,4 +100,14 @@ def audit_medication_stock_movement_save(sender, instance, created, using, **kwa
 
 @receiver(post_save, sender=MedicationAdministration)
 def audit_medication_administration_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=PatientPortalAccount)
+def audit_patient_portal_account_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=PortalAppointmentRequest)
+def audit_portal_appointment_request_save(sender, instance, created, using, **kwargs):
     create_audit_event(instance, "create" if created else "update", using=using)
