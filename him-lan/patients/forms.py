@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Appointment, Bed, Department, Doctor, Patient, StockMovement, SupplyItem, SupplyLot, Ward
+from .models import Appointment, Bed, Department, Doctor, NursingObservation, Patient, StockMovement, SupplyItem, SupplyLot, Ward
 
 
 class PatientForm(forms.ModelForm):
@@ -250,3 +250,42 @@ class StockMovementForm(forms.Form):
         } and not notes:
             self.add_error("notes", "Explain the reason for every stock adjustment.")
         return cleaned
+
+
+class NursingObservationForm(forms.ModelForm):
+    class Meta:
+        model = NursingObservation
+        fields = (
+            "temperature_c",
+            "heart_rate_bpm",
+            "respiratory_rate_bpm",
+            "systolic_bp_mmhg",
+            "diastolic_bp_mmhg",
+            "oxygen_saturation_percent",
+            "pain_score",
+            "notes",
+        )
+        widgets = {
+            "temperature_c": forms.NumberInput(attrs={
+                "class": "form-control", "min": "25", "max": "45", "step": "0.1",
+            }),
+            "heart_rate_bpm": forms.NumberInput(attrs={
+                "class": "form-control", "min": 1, "max": 300,
+            }),
+            "respiratory_rate_bpm": forms.NumberInput(attrs={
+                "class": "form-control", "min": 1, "max": 100,
+            }),
+            "systolic_bp_mmhg": forms.NumberInput(attrs={
+                "class": "form-control", "min": 1, "max": 300,
+            }),
+            "diastolic_bp_mmhg": forms.NumberInput(attrs={
+                "class": "form-control", "min": 1, "max": 300,
+            }),
+            "oxygen_saturation_percent": forms.NumberInput(attrs={
+                "class": "form-control", "min": "0", "max": "100", "step": "0.01",
+            }),
+            "pain_score": forms.NumberInput(attrs={
+                "class": "form-control", "min": 0, "max": 10,
+            }),
+            "notes": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+        }
