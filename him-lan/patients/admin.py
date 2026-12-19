@@ -3,7 +3,8 @@ from django.contrib import admin, messages
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
-    Invoice, InvoiceItem, InvoicePayment, Patient, StockMovement, SupplyItem,
+    Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
+    Patient, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
 )
 
@@ -330,6 +331,57 @@ class InvoicePaymentAdmin(admin.ModelAdmin):
     list_select_related = ("invoice", "received_by")
     readonly_fields = tuple(field.name for field in InvoicePayment._meta.fields)
     date_hierarchy = "received_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(LabTestCatalog)
+class LabTestCatalogAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "specimen_type", "result_unit", "is_active")
+    list_filter = ("is_active", "specimen_type")
+    search_fields = ("code", "name", "specimen_type")
+
+
+@admin.register(LabOrder)
+class LabOrderAdmin(admin.ModelAdmin):
+    list_display = ("id", "patient", "ordering_doctor", "status", "ordered_at", "ordered_by")
+    list_filter = ("status", "ordered_at")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    list_select_related = ("patient", "ordering_doctor", "encounter", "ordered_by")
+    readonly_fields = tuple(field.name for field in LabOrder._meta.fields)
+    date_hierarchy = "ordered_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(LabOrderItem)
+class LabOrderItemAdmin(admin.ModelAdmin):
+    list_display = (
+        "accession_number", "order", "test", "specimen_type", "status",
+        "collected_at", "resulted_at", "verified_at",
+    )
+    list_filter = ("status", "test", "created_at")
+    search_fields = (
+        "accession_number", "order__patient__health_id",
+        "order__patient__first_name", "order__patient__last_name", "test__name",
+    )
+    list_select_related = ("order", "order__patient", "test", "collected_by", "resulted_by", "verified_by")
+    readonly_fields = tuple(field.name for field in LabOrderItem._meta.fields)
+    date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
         return False
