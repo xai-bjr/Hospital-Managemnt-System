@@ -40,6 +40,7 @@
         {% if perms.patients.view_medicationprescription %}<a href="{% url 'medication_prescription_list' %}">Prescriptions</a>{% endif %}
         {% if perms.patients.view_emergencyvisit %}<a href="{% url 'emergency_board' %}">Emergency</a>{% endif %}
         {% if perms.patients.view_icuflowsheetentry %}<a href="{% url 'icu_station' %}">ICU flowsheet</a>{% endif %}
+        {% if perms.patients.view_surgicalcase %}<a href="{% url 'theatre_board' %}">Operating theatre</a>{% endif %}
         {% if perms.patients.view_imagingorder %}<a href="{% url 'imaging_order_list' %}">Radiology</a>{% endif %}
         {% if perms.patients.view_facilitybranch and perms.patients.view_stafffacilityscope %}<a href="{% url 'facility_scope_dashboard' %}">Facility access</a>{% endif %}
         {% if perms.patients.view_supplyitem %}<a href="{% url 'inventory_list' %}">Stores &amp; supplies</a>{% endif %}
