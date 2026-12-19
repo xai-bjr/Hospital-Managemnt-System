@@ -124,7 +124,7 @@ def about(request):
 def patient_list(request):
     record_view_event(request, "patients.patient", "list")
     query = request.GET.get("q", "").strip()
-    patients = Patient.objects.filter(is_active=True)
+    patients = filter_patient_linked_queryset(request.user, Patient.objects.filter(is_active=True))
     if query:
         patients = patients.filter(
             Q(health_id__icontains=query)
@@ -405,9 +405,9 @@ def admission_detail(request, pk):
 def nursing_station(request):
     if not request.user.has_perm("patients.view_admission"):
         raise PermissionDenied
-    admissions = Admission.objects.filter(
+    admissions = filter_patient_linked_queryset(request.user, Admission.objects.filter(
         status=Admission.Status.ADMITTED
-    ).select_related(
+    )).select_related(
         "patient", "ward", "bed", "attending_doctor"
     ).prefetch_related("nursing_observations")
     record_view_event(request, "patients.nursingobservation", "station")
@@ -596,7 +596,7 @@ def stock_movement_add(request):
 def clinic_queue(request):
     """Display the selected daily outpatient queue, optionally for one doctor."""
     selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
-    entries = ClinicQueueEntry.objects.filter(queue_date=selected_date).select_related(
+    entries = filter_patient_linked_queryset(request.user, ClinicQueueEntry.objects.filter(queue_date=selected_date).select_related(
         "patient", "doctor", "appointment", "checked_in_by"
     )
     doctor_id = request.GET.get("doctor", "").strip()
@@ -969,7 +969,7 @@ def referral_action(request, pk, action):
 @staff_permission_required("patients.view_invoice", require_patient_view=True)
 def billing_dashboard(request):
     record_view_event(request, "patients.invoice", "list")
-    invoices = Invoice.objects.select_related("patient", "encounter").order_by(
+    invoices = filter_patient_linked_queryset(request.user, Invoice.objects.select_related("patient", "encounter")).order_by(
         "-date_issued", "-pk"
     )[:100]
     return render(request, "patients/billing_dashboard.html", {
