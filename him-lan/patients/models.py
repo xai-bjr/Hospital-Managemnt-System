@@ -1129,6 +1129,21 @@ class Referral(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original_status = Referral.objects.filter(pk=self.pk).values_list(
+                "status", flat=True
+            ).first()
+            if (
+                original_status != self.status
+                and not getattr(self, "_allow_status_transition", False)
+            ):
+                raise ValidationError(
+                    "Referral status must be changed through the hand-off service."
+                )
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def clean(self):
         super().clean()
         errors = {}
