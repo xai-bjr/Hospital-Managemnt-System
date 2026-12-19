@@ -1,0 +1,67 @@
+{% extends 'patients/base.html' %}
+{% block title %}Referral #{{ referral.pk }} | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <a class="text-decoration-none" href="{% url 'referral_list' %}">← Back to referrals</a>
+    <h1 class="h3 mt-2 mb-1">Referral #{{ referral.pk }}</h1>
+    <p class="text-muted mb-0">{{ referral.patient.first_name }} {{ referral.patient.last_name }} · {{ referral.patient.health_id }}</p>
+  </div>
+  <span class="badge text-bg-light border fs-6">{{ referral.status }}</span>
+</div>
+<div class="alert alert-info">
+  Referral status records the administrative hand-off only. No triage priority, eligibility determination or clinical recommendation is generated.
+</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <section class="card mb-3">
+      <div class="card-header bg-white"><h2 class="h5 mb-0">Referral details</h2></div>
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Destination specialty / service</dt><dd class="col-sm-8">{{ referral.destination_specialty }}</dd>
+          <dt class="col-sm-4">Destination facility</dt><dd class="col-sm-8">{{ referral.destination_facility|default:"Not specified" }}</dd>
+          <dt class="col-sm-4">Referred clinician</dt><dd class="col-sm-8">{{ referral.referred_to_doctor|default:"Not specified" }}</dd>
+          <dt class="col-sm-4">Referring clinician</dt><dd class="col-sm-8">{{ referral.referring_doctor }}</dd>
+          <dt class="col-sm-4">Source encounter</dt><dd class="col-sm-8">{% if referral.encounter %}<a href="{% url 'encounter_edit' referral.encounter_id %}">Encounter #{{ referral.encounter_id }}</a>{% else %}Not linked{% endif %}</dd>
+          <dt class="col-sm-4">Reason</dt><dd class="col-sm-8">{{ referral.referral_reason|linebreaksbr }}</dd>
+          <dt class="col-sm-4">Clinical summary</dt><dd class="col-sm-8">{{ referral.clinical_summary|default:"Not provided"|linebreaksbr }}</dd>
+          <dt class="col-sm-4">External reference</dt><dd class="col-sm-8">{{ referral.external_reference|default:"Not provided" }}</dd>
+          <dt class="col-sm-4">Created by</dt><dd class="col-sm-8">{{ referral.created_by|default:"Unavailable account" }}</dd>
+          <dt class="col-sm-4">Created at</dt><dd class="col-sm-8">{{ referral.created_at|date:"d M Y H:i" }}</dd>
+        </dl>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-header bg-white"><h2 class="h5 mb-0">Referral history</h2></div>
+      <div class="list-group list-group-flush">
+        {% for event in events %}
+          <article class="list-group-item">
+            <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ event.event_type }}</strong><span class="small text-muted">{{ event.created_at|date:"d M Y H:i" }}</span></div>
+            {% if event.notes %}<p class="mb-1 mt-2">{{ event.notes|linebreaksbr }}</p>{% endif %}
+            <div class="small text-muted">Recorded by {{ event.actor|default:"Unavailable account" }}</div>
+          </article>
+        {% empty %}<div class="list-group-item text-muted">No referral events.</div>{% endfor %}
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="card">
+      <div class="card-header bg-white"><h2 class="h5 mb-0">Hand-off actions</h2></div>
+      <div class="card-body">
+        {% if can_change and referral.status == "Draft" %}
+          <a class="btn btn-primary w-100 mb-2" href="{% url 'referral_action' referral.pk 'send' %}">Mark as sent</a>
+          <a class="btn btn-outline-danger w-100" href="{% url 'referral_action' referral.pk 'cancel' %}">Cancel referral</a>
+        {% elif can_change and referral.status == "Sent" %}
+          <a class="btn btn-primary w-100 mb-2" href="{% url 'referral_action' referral.pk 'accept' %}">Mark as accepted</a>
+          <a class="btn btn-outline-danger w-100" href="{% url 'referral_action' referral.pk 'cancel' %}">Cancel referral</a>
+        {% elif can_change and referral.status == "Accepted" %}
+          <a class="btn btn-primary w-100 mb-2" href="{% url 'referral_action' referral.pk 'complete' %}">Mark as completed</a>
+          <a class="btn btn-outline-danger w-100" href="{% url 'referral_action' referral.pk 'cancel' %}">Cancel referral</a>
+        {% else %}
+          <p class="text-muted mb-0">This referral has reached a final state or your account cannot change it.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
