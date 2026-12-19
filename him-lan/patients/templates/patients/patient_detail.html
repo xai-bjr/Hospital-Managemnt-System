@@ -144,12 +144,17 @@
     <tbody>{% for item in invoices %}<tr>
       <td><a href="{% url 'invoice_detail' item.pk %}">#{{ item.pk }}</a></td><td>{{ item.date_issued|date:"d M Y" }}</td>
       <td>{{ item.total_amount }}</td><td>{{ item.payments.all|length }}</td><td>{% if item.is_paid %}Paid{% else %}Outstanding{% endif %}</td>
-    </tr>{% endfor %}</tbody>
+    </tr>
+    <tr><td colspan="5" class="small text-muted">
+      {% for line in item.items.all %}
+        <span class="me-3">{{ line.description }} · {{ line.cost }}</span>
+      {% empty %}
+        No invoice lines recorded.
+      {% endfor %}
+    </td></tr>
+    {% endfor %}</tbody>
   </table></div>
 </section>
 {% endif %}
 
-{% if not appointments and not vital_signs and not admissions and not encounters and not lab_orders and not invoices and not nursing_observations %}
-<div class="alert alert-info">Your account can view the patient profile, but it does not currently have permission to view any clinical, admission, laboratory, billing or nursing modules for this chart.</div>
-{% endif %}
 {% endblock %}
