@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, ICUFlowSheetEntry, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, ICUFlowSheetEntry, OperatingTheatre, SurgicalCase, SurgicalCaseEvent, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -665,6 +665,58 @@ class ICUFlowSheetEntryAdmin(admin.ModelAdmin):
     )
     list_select_related = ("admission", "admission__patient", "recorded_by")
     readonly_fields = tuple(field.name for field in ICUFlowSheetEntry._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(OperatingTheatre)
+class OperatingTheatreAdmin(admin.ModelAdmin):
+    list_display = ("name", "branch", "department", "location", "is_active")
+    list_filter = ("branch", "department", "is_active")
+    search_fields = ("name", "branch__name", "department__name")
+    readonly_fields = tuple(field.name for field in OperatingTheatre._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SurgicalCase)
+class SurgicalCaseAdmin(admin.ModelAdmin):
+    list_display = ("id", "patient", "theatre", "planned_start", "surgeon", "status")
+    list_filter = ("status", "theatre", "planned_start")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name", "procedure_name")
+    list_select_related = ("patient", "theatre", "surgeon", "anaesthetist")
+    readonly_fields = tuple(field.name for field in SurgicalCase._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SurgicalCaseEvent)
+class SurgicalCaseEventAdmin(admin.ModelAdmin):
+    list_display = ("surgical_case", "from_status", "to_status", "actor", "occurred_at")
+    list_filter = ("to_status", "occurred_at")
+    list_select_related = ("surgical_case", "actor")
+    readonly_fields = tuple(field.name for field in SurgicalCaseEvent._meta.fields)
 
     def has_add_permission(self, request):
         return False
