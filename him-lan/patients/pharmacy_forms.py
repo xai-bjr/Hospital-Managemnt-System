@@ -1,6 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
+from .facility_access import patient_queryset_for_user, filter_patient_linked_queryset
 from .models import (
     Doctor, Medication, MedicationAdministration, MedicationBatch,
     MedicationPrescription, MedicationPrescriptionItem, MedicationStockMovement,
@@ -84,11 +85,16 @@ class MedicationPrescriptionForm(forms.ModelForm):
             "prescriber": forms.Select(attrs={"class": "form-select"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["patient"].queryset = Patient.objects.filter(is_active=True).order_by("last_name", "first_name")
-        self.fields["encounter"].queryset = ClinicalEncounter.objects.select_related("patient").filter(
-            status=ClinicalEncounter.Status.SIGNED
+        self.fields["patient"].queryset = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True)
+        ).order_by("last_name", "first_name")
+        self.fields["encounter"].queryset = filter_patient_linked_queryset(
+            user,
+            ClinicalEncounter.objects.select_related("patient").filter(
+                status=ClinicalEncounter.Status.SIGNED
+            ),
         ).order_by("-pk")
         self.fields["encounter"].required = False
         self.fields["prescriber"].queryset = Doctor.objects.order_by("last_name", "first_name")
