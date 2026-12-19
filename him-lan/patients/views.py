@@ -11,7 +11,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
+from .clinic_forms import (
+    ClinicCheckInForm, ClinicalEncounterForm, ClinicalEncounterAddendumForm,
+)
 from .billing_forms import EncounterChargeForm, InvoicePaymentForm, VoidChargeForm
 from .billing_services import (
     add_encounter_charge, create_invoice_from_encounter,
@@ -23,8 +25,8 @@ from .lab_services import (
     enter_lab_result, start_lab_processing, verify_lab_result,
 )
 from .clinic_services import (
-    check_in_patient, save_encounter_draft, sign_clinical_encounter,
-    transition_queue_entry,
+    check_in_patient, create_encounter_addendum, save_encounter_draft,
+    sign_clinical_encounter, transition_queue_entry,
 )
 
 from .decorators import staff_permission_required
@@ -581,7 +583,49 @@ def encounter_edit(request, pk):
             messages.success(request, "Encounter draft saved.")
             return redirect("encounter_edit", pk=encounter.pk)
     return render(request, "patients/encounter_form.html", {
-        "encounter": encounter, "form": form, "read_only": read_only,
+        "encounter": encounter,
+        "form": form,
+        "read_only": read_only,
+        "addenda": encounter.addenda.select_related("authored_by").all(),
+        "can_add_addendum": request.user.has_perm(
+            "patients.add_clinicalencounteraddendum"
+        ),
+    })
+
+
+@staff_permission_required("patients.add_clinicalencounteraddendum", require_patient_view=True)
+def encounter_addendum_add(request, pk):
+    encounter = get_object_or_404(
+        ClinicalEncounter.objects.select_related("patient", "doctor"),
+        pk=pk,
+    )
+    if encounter.status != ClinicalEncounter.Status.SIGNED:
+        messages.error(request, "Addenda are available only after the encounter is signed.")
+        return redirect("encounter_edit", pk=encounter.pk)
+
+    form = ClinicalEncounterAddendumForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            create_encounter_addendum(
+                encounter=encounter,
+                reason=form.cleaned_data["reason"],
+                content=form.cleaned_data["content"],
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, "A new immutable addendum was appended to the signed encounter.")
+            return redirect("encounter_edit", pk=encounter.pk)
+
+    return render(request, "patients/encounter_addendum_form.html", {
+        "encounter": encounter,
+        "form": form,
     })
 
 
