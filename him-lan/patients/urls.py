@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views
+from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -35,6 +35,11 @@ urlpatterns = [
     path("security/facility-scopes/branches/add/", facility_scope_views.facility_branch_add, name="facility_branch_add"),
     path("security/facility-scopes/grants/add/", facility_scope_views.facility_scope_add, name="facility_scope_add"),
     path("security/facility-scopes/grants/<int:pk>/revoke/", facility_scope_views.facility_scope_revoke, name="facility_scope_revoke"),
+    path("emergency/", emergency_views.emergency_board, name="emergency_board"),
+    path("emergency/visits/add/", emergency_views.emergency_visit_add, name="emergency_visit_add"),
+    path("emergency/visits/<int:pk>/", emergency_views.emergency_visit_detail, name="emergency_visit_detail"),
+    path("emergency/visits/<int:pk>/triage/", emergency_views.emergency_triage_add, name="emergency_triage_add"),
+    path("emergency/visits/<int:pk>/transition/", emergency_views.emergency_visit_transition, name="emergency_visit_transition"),
     path("radiology/", radiology_views.imaging_order_list, name="imaging_order_list"),
     path("radiology/orders/add/", radiology_views.imaging_order_add, name="imaging_order_add"),
     path("radiology/orders/<int:pk>/", radiology_views.imaging_order_detail, name="imaging_order_detail"),
