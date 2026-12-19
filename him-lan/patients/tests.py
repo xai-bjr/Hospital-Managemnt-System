@@ -304,7 +304,7 @@ class AppointmentTests(StaffTestCase):
             appointment.full_clean()
 
     def test_api_rejects_partially_overlapping_appointment(self):
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from django.utils import timezone
 
         start = timezone.make_aware(datetime(2030, 1, 1, 10, 0))
@@ -319,7 +319,7 @@ class AppointmentTests(StaffTestCase):
             {
                 "patient": self.patient.pk,
                 "doctor": self.doctor.pk,
-                "appointment_date": (start + timezone.timedelta(minutes=30)).isoformat(),
+                "appointment_date": (start + timedelta(minutes=30)).isoformat(),
                 "duration_minutes": 30,
                 "status": Appointment.Status.SCHEDULED,
                 "reason": "Synthetic overlap test",
