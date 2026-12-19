@@ -394,6 +394,12 @@ def admission_detail(request, pk):
     admission_queryset = filter_patient_linked_queryset(request.user, Admission.objects.select_related(
         "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
     ).prefetch_related("transfers"))
+    if request.user.has_perm("patients.view_surgicalcase"):
+        context["surgical_cases"] = SurgicalCase.objects.filter(
+            patient=patient
+        ).select_related("theatre", "surgeon", "anaesthetist").order_by("-planned_start")[:30]
+        record_view_event(request, "patients.surgicalcase", patient.pk)
+
     if request.user.has_perm("patients.view_nursingobservation"):
         admission_queryset = admission_queryset.prefetch_related("nursing_observations")
     admission = get_object_or_404(admission_queryset, pk=pk)
