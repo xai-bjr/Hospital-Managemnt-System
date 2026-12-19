@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .middleware import audit_context, current_audit_context
 from .models import (
     Admission, Doctor, EmergencyTriageAssessment, EmergencyVisit, Patient,
@@ -33,6 +34,8 @@ def create_emergency_visit(*, patient, arrival_mode, presenting_complaint, actor
     patient = Patient.objects.select_for_update().get(pk=patient.pk)
     if not patient.is_active:
         raise ValidationError({"patient": "An inactive patient record cannot be used for a new emergency visit."})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     visit = EmergencyVisit(
         patient=patient,
         arrival_mode=arrival_mode,
@@ -47,7 +50,9 @@ def create_emergency_visit(*, patient, arrival_mode, presenting_complaint, actor
 
 @transaction.atomic
 def record_emergency_triage(*, visit, actor, cleaned_data):
-    visit = EmergencyVisit.objects.select_for_update().get(pk=visit.pk)
+    visit = EmergencyVisit.objects.select_for_update().select_related("patient").get(pk=visit.pk)
+    if not user_can_access_patient(actor, visit.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     if visit.status in {
         EmergencyVisit.Status.ADMITTED, EmergencyVisit.Status.DISCHARGED,
         EmergencyVisit.Status.TRANSFERRED, EmergencyVisit.Status.LEFT_WITHOUT_BEING_SEEN,
@@ -70,7 +75,9 @@ def transition_emergency_visit(
     *, visit, actor, target_status, disposition_note="", assigned_doctor=None,
     admission=None,
 ):
-    visit = EmergencyVisit.objects.select_for_update().get(pk=visit.pk)
+    visit = EmergencyVisit.objects.select_for_update().select_related("patient").get(pk=visit.pk)
+    if not user_can_access_patient(actor, visit.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     terminal = {
         EmergencyVisit.Status.ADMITTED,
         EmergencyVisit.Status.DISCHARGED,
