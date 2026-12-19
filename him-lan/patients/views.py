@@ -274,7 +274,7 @@ def patient_delete(request, pk):
 def appointment_list(request):
     record_view_event(request, "patients.appointment", "list")
     query = request.GET.get("q", "").strip()
-    appointments = Appointment.objects.select_related("patient", "doctor")
+    appointments = filter_patient_linked_queryset(request.user, Appointment.objects.select_related("patient", "doctor"))
     if query:
         appointments = appointments.filter(
             Q(patient__health_id__icontains=query)
@@ -339,9 +339,9 @@ def appointment_edit(request, pk):
 def admission_list(request):
     record_view_event(request, "patients.admission", "list")
     selected_status = request.GET.get("status", Admission.Status.ADMITTED)
-    admissions = Admission.objects.select_related(
+    admissions = filter_patient_linked_queryset(request.user, Admission.objects.select_related(
         "patient", "ward", "bed", "attending_doctor"
-    )
+    ))
     valid_statuses = {choice[0] for choice in Admission.Status.choices}
     if selected_status in valid_statuses:
         admissions = admissions.filter(status=selected_status)
@@ -381,9 +381,9 @@ def admission_add(request):
 
 @staff_permission_required("patients.view_admission", require_patient_view=True)
 def admission_detail(request, pk):
-    admission_queryset = Admission.objects.select_related(
+    admission_queryset = filter_patient_linked_queryset(request.user, Admission.objects.select_related(
         "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
-    ).prefetch_related("transfers")
+    ).prefetch_related("transfers"))
     if request.user.has_perm("patients.view_nursingobservation"):
         admission_queryset = admission_queryset.prefetch_related("nursing_observations")
     admission = get_object_or_404(admission_queryset, pk=pk)
