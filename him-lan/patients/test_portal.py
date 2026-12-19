@@ -9,7 +9,8 @@ from django.utils import timezone
 from .models import Appointment, Doctor, Patient, PatientPortalAccount, PortalAppointmentRequest
 from .portal_services import (
     cancel_portal_appointment_request, create_portal_appointment_request,
-    provision_patient_portal_account, review_portal_appointment_request,
+    disable_patient_portal_account, provision_patient_portal_account,
+    review_portal_appointment_request,
 )
 
 
@@ -150,3 +151,24 @@ class PatientPortalTests(TestCase):
         client.force_login(unlinked)
         response = client.get(reverse("patient_portal_dashboard"))
         self.assertEqual(response.status_code, 404)
+
+
+    def test_staff_can_revoke_portal_access_and_patient_session_is_denied(self):
+        disabled = disable_patient_portal_account(
+            account=self.account,
+            actor=self.staff,
+            reason="Synthetic revocation test",
+        )
+        self.assertFalse(disabled.is_enabled)
+        self.assertEqual(disabled.disabled_by, self.staff)
+        response = self.client.get(reverse("patient_portal_dashboard"))
+        self.assertEqual(response.status_code, 404)
+
+    def test_staff_login_is_rejected_by_patient_portal_authentication(self):
+        client = Client()
+        response = client.post(
+            reverse("portal_login"),
+            {"username": self.staff.username, "password": "synthetic-test-password"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
