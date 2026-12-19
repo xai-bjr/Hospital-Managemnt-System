@@ -79,6 +79,7 @@
 </div>
 <div class="mt-3 d-flex flex-wrap gap-2">
   {% if perms.patients.view_clinicqueueentry %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'clinic_queue' %}">Clinic queue · {{ waiting_queue_today }} waiting</a>{% endif %}
+  {% if perms.patients.view_laborder %}<a class="btn btn-outline-primary btn-sm" href="{% url 'lab_order_list' %}">Laboratory workspace</a>{% endif %}
   {% if perms.patients.view_invoice %}<a class="btn btn-outline-primary btn-sm" href="{% url 'billing_dashboard' %}">Billing workspace</a>{% endif %}
   {% if perms.patients.view_appointment %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'appointment_list' %}">Appointment schedule</a>{% endif %}
   {% if request.user.is_staff %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'admin:index' %}">Administration</a>{% endif %}
