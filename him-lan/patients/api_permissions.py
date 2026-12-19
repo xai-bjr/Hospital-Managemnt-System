@@ -11,6 +11,7 @@ PATIENT_LINKED_MODELS = {
     "imagingorder", "imagingreport", "patientportalaccount",
     "portalappointmentrequest", "emergencyvisit",
     "emergencytriageassessment", "icuflowsheetentry",
+    "surgicalcase", "surgicalcaseevent",
 }
 
 
