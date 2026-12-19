@@ -163,6 +163,8 @@ class PatientWorkflowTests(StaffTestCase):
 
 class PatientChartTests(StaffTestCase):
     def setUp(self):
+        from datetime import timedelta
+
         super().setUp()
         self.patient = Patient.objects.create(
             first_name="Chart",
@@ -181,7 +183,7 @@ class PatientChartTests(StaffTestCase):
         Appointment.objects.create(
             patient=self.patient,
             doctor=doctor,
-            appointment_date=timezone.now() + timezone.timedelta(days=1),
+            appointment_date=timezone.now() + timedelta(days=1),
             reason="Synthetic chart appointment reason",
         )
         invoice = Invoice.objects.create(patient=self.patient)
