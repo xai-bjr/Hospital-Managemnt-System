@@ -6,7 +6,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
-from .forms import PortalAccountLinkForm, PortalAppointmentRequestForm, PortalRequestReviewForm, PortalRequestCancelForm
+from .portal_forms import PortalAccountLinkForm, PortalAppointmentRequestForm, PortalRequestReviewForm, PortalRequestCancelForm
 from .models import AuditEvent, PatientPortalAccount, PortalAppointmentRequest
 from .portal_services import (
     cancel_portal_appointment_request, create_portal_appointment_request,
