@@ -53,9 +53,10 @@ class DepartmentAdmin(admin.ModelAdmin):
 
 @admin.register(Ward)
 class WardAdmin(admin.ModelAdmin):
-    list_display = ("name", "ward_type", "capacity", "bed_count")
-    list_filter = ("ward_type",)
-    search_fields = ("name",)
+    list_display = ("name", "ward_type", "branch", "department", "capacity", "bed_count")
+    list_filter = ("branch", "department", "ward_type")
+    search_fields = ("name", "branch__name", "department__name")
+    list_select_related = ("branch", "department")
 
     @admin.display(description="Configured beds")
     def bed_count(self, obj):
