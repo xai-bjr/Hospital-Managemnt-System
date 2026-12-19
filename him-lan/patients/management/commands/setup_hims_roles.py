@@ -52,7 +52,6 @@ ROLE_PERMISSIONS = {
     "HIMS Billing": {
         "patient": ("view",),
         "billingcatalogitem": ("view",),
-        "clinicalencounter": ("view",),
         "encountercharge": ("view", "add", "change"),
         "invoice": ("view", "add"),
         "invoiceitem": ("view",),
