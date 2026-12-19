@@ -1622,3 +1622,335 @@ class LabOrderItem(models.Model):
 
     def __str__(self):
         return f"{self.accession_number} — {self.test.name}"
+
+
+class Medication(models.Model):
+    """Medication catalogue. This is not a clinical decision-support database."""
+
+    medication_code = models.CharField(max_length=40, unique=True)
+    generic_name = models.CharField(max_length=160)
+    brand_name = models.CharField(max_length=160, blank=True)
+    strength = models.CharField(max_length=80, help_text="Catalogue strength as printed by the manufacturer.")
+    dosage_form = models.CharField(max_length=80, help_text="For example: tablet, capsule, vial, or solution.")
+    default_route = models.CharField(max_length=80, help_text="A descriptive route; prescriber confirms each order.")
+    dispensing_unit = models.CharField(max_length=40, help_text="Stock unit, such as tablet, vial, or bottle.")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("generic_name", "strength", "brand_name")
+        indexes = [
+            models.Index(fields=("is_active", "generic_name"), name="med_active_name_idx"),
+        ]
+
+    def __str__(self):
+        label = f"{self.generic_name} {self.strength}"
+        return f"{label} ({self.medication_code})"
+
+
+class MedicationBatch(models.Model):
+    """Traceable drug batch; stock changes only through the pharmacy service."""
+
+    medication = models.ForeignKey(
+        Medication, on_delete=models.PROTECT, related_name="batches"
+    )
+    lot_code = models.CharField(max_length=64)
+    expiry_date = models.DateField(null=True, blank=True)
+    quantity_on_hand = models.PositiveIntegerField(default=0)
+    storage_location = models.CharField(max_length=120, blank=True)
+    received_at = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("expiry_date", "lot_code")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("medication", "lot_code"), name="pharm_batch_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity_on_hand__gte=0), name="pharm_batch_qty_nonneg"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("expiry_date", "quantity_on_hand"),
+                name="pharm_batch_expiry_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.medication.medication_code} · {self.lot_code}"
+
+
+class MedicationPrescription(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "Draft", "Draft"
+        SIGNED = "Signed", "Signed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="medication_prescriptions"
+    )
+    encounter = models.ForeignKey(
+        ClinicalEncounter, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="medication_prescriptions",
+    )
+    prescriber = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="medication_prescriptions"
+    )
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT, db_index=True
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_medication_prescriptions_created",
+    )
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_medication_prescriptions_signed",
+    )
+    signed_at = models.DateTimeField(null=True, blank=True)
+    allergy_review_note = models.TextField(blank=True)
+    allergy_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_medication_allergy_reviews",
+    )
+    allergy_reviewed_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_medication_prescriptions_cancelled",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(fields=("patient", "created_at"), name="med_rx_patient_date_idx"),
+            models.Index(fields=("status", "created_at"), name="med_rx_status_date_idx"),
+        ]
+        permissions = [
+            ("sign_medicationprescription", "Can sign medication prescriptions"),
+            ("cancel_medicationprescription", "Can cancel medication prescriptions"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot receive new prescriptions."
+        if self.encounter_id and self.patient_id:
+            if self.encounter.patient_id != self.patient_id:
+                errors["encounter"] = "The encounter must belong to the selected patient."
+        if self.status == self.Status.SIGNED and not (
+            self.signed_by_id and self.signed_at and self.allergy_reviewed_by_id
+            and self.allergy_reviewed_at and self.allergy_review_note.strip()
+        ):
+            errors["status"] = "A signed prescription requires attributed allergy review and signature."
+        if self.status == self.Status.CANCELLED and not (
+            self.cancelled_by_id and self.cancelled_at and self.cancellation_reason.strip()
+        ):
+            errors["status"] = "A cancelled prescription requires an actor, time, and reason."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Prescription #{self.pk} — {self.patient}"
+
+
+class MedicationPrescriptionItem(models.Model):
+    prescription = models.ForeignKey(
+        MedicationPrescription, on_delete=models.PROTECT, related_name="items"
+    )
+    medication = models.ForeignKey(
+        Medication, on_delete=models.PROTECT, related_name="prescription_items"
+    )
+    dose_text = models.CharField(max_length=120)
+    route = models.CharField(max_length=80)
+    frequency_text = models.CharField(max_length=120)
+    duration_days = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(365)]
+    )
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    instructions = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("pk",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gte=1), name="med_rx_item_qty_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(duration_days__gte=1) & Q(duration_days__lte=365),
+                name="med_rx_item_days_range",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.prescription_id and self.prescription.status != MedicationPrescription.Status.DRAFT:
+            errors["prescription"] = "Items can only be added while the prescription is a draft."
+        if self.medication_id and not self.medication.is_active:
+            errors["medication"] = "Inactive catalogue entries cannot be prescribed."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.medication} — prescription #{self.prescription_id}"
+
+
+class MedicationStockMovement(models.Model):
+    class MovementType(models.TextChoices):
+        RECEIPT = "Receipt", "Receipt"
+        DISPENSE = "Dispense", "Dispense"
+        ADJUSTMENT_IN = "Adjustment in", "Adjustment in"
+        ADJUSTMENT_OUT = "Adjustment out", "Adjustment out"
+
+    batch = models.ForeignKey(
+        MedicationBatch, on_delete=models.PROTECT, related_name="movements"
+    )
+    movement_type = models.CharField(max_length=16, choices=MovementType.choices)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    prescription_item = models.ForeignKey(
+        MedicationPrescriptionItem, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="dispense_movements",
+    )
+    reference = models.CharField(max_length=100, blank=True)
+    notes = models.CharField(max_length=500, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_medication_stock_movements",
+    )
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("-occurred_at", "-pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gte=1), name="pharm_move_qty_positive"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("batch", "occurred_at"), name="pharm_move_batch_date_idx"
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.movement_type == self.MovementType.DISPENSE and not self.prescription_item_id:
+            errors["prescription_item"] = "A dispense movement must reference a prescription item."
+        if self.movement_type != self.MovementType.DISPENSE and self.prescription_item_id:
+            errors["prescription_item"] = "Only dispense movements may reference a prescription item."
+        if self.movement_type in {
+            self.MovementType.ADJUSTMENT_IN, self.MovementType.ADJUSTMENT_OUT,
+        } and not self.notes.strip():
+            errors["notes"] = "Explain every manual stock adjustment."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Medication stock movements are append-only.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Medication stock movements cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.movement_type} · {self.batch} · {self.quantity}"
+
+
+class MedicationAdministration(models.Model):
+    class Status(models.TextChoices):
+        GIVEN = "Given", "Given"
+        REFUSED = "Refused", "Refused"
+        WITHHELD = "Withheld", "Withheld"
+        OMITTED = "Omitted", "Omitted"
+
+    prescription_item = models.ForeignKey(
+        MedicationPrescriptionItem, on_delete=models.PROTECT,
+        related_name="administrations",
+    )
+    admission = models.ForeignKey(
+        Admission, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="medication_administrations",
+    )
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    administered_at = models.DateTimeField(default=timezone.now, db_index=True)
+    status = models.CharField(max_length=12, choices=Status.choices)
+    dose_administered = models.CharField(max_length=120, blank=True)
+    route = models.CharField(max_length=80, blank=True)
+    units_administered = models.PositiveIntegerField(
+        default=0,
+        help_text="Stock units consumed, not a clinical dose conversion.",
+    )
+    reason = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_medication_administrations_recorded",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-administered_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("prescription_item", "administered_at"),
+                name="med_admin_item_date_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(units_administered__gte=0),
+                name="med_admin_units_nonneg",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.prescription_item_id:
+            prescription = self.prescription_item.prescription
+            if prescription.status != MedicationPrescription.Status.SIGNED:
+                errors["prescription_item"] = "Only signed prescriptions may be administered."
+            if self.admission_id and self.admission.patient_id != prescription.patient_id:
+                errors["admission"] = "The admission must belong to the prescribed patient."
+            if self.admission_id and self.admission.status != Admission.Status.ADMITTED:
+                errors["admission"] = "Medication administration requires an active admission."
+        if self.status == self.Status.GIVEN:
+            if not self.dose_administered.strip() or not self.route.strip():
+                errors["dose_administered"] = "Record the administered dose and route."
+            if self.units_administered < 1:
+                errors["units_administered"] = "Record at least one stock unit for a given dose."
+        else:
+            if not self.reason.strip():
+                errors["reason"] = "Record why the dose was refused, withheld, or omitted."
+            if self.units_administered != 0:
+                errors["units_administered"] = "A dose not given cannot consume stock units."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Medication administration records are append-only.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Medication administration records cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.status} · prescription item #{self.prescription_item_id}"
