@@ -66,7 +66,7 @@ def imaging_order_list(request):
 
 @staff_permission_required("patients.add_imagingorder", require_patient_view=True)
 def imaging_order_add(request):
-    form = ImagingOrderForm(request.POST or None)
+    form = ImagingOrderForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             order = create_imaging_order(
