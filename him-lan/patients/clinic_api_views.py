@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from .facility_access import FacilityScopedQuerysetMixin
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, PermissionDenied, ValidationError
@@ -19,7 +20,7 @@ from .clinic_services import (
 from .models import AuditEvent, ClinicalEncounter, ClinicQueueEntry
 
 
-class ClinicQueueViewSet(viewsets.ModelViewSet):
+class ClinicQueueViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     queryset = ClinicQueueEntry.objects.select_related(
         'patient', 'doctor', 'appointment', 'checked_in_by'
@@ -104,7 +105,7 @@ class ClinicQueueViewSet(viewsets.ModelViewSet):
         return self._transition(request, ClinicQueueEntry.Status.NO_SHOW)
 
 
-class ClinicalEncounterViewSet(viewsets.ModelViewSet):
+class ClinicalEncounterViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     queryset = ClinicalEncounter.objects.select_related(
         'patient', 'doctor', 'queue_entry', 'appointment', 'authored_by', 'signed_by'
