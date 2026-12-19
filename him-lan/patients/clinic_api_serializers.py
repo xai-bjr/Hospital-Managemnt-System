@@ -1,7 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import ClinicalEncounter, ClinicQueueEntry, Doctor, Patient
+from .models import Appointment, ClinicalEncounter, ClinicQueueEntry, Doctor, Patient
 
 
 class ClinicQueueEntrySerializer(serializers.ModelSerializer):
@@ -30,7 +30,7 @@ class ClinicQueueCheckInSerializer(serializers.Serializer):
     patient = serializers.PrimaryKeyRelatedField(queryset=Patient.objects.filter(is_active=True))
     doctor = serializers.PrimaryKeyRelatedField(queryset=Doctor.objects.filter(is_available=True))
     appointment = serializers.PrimaryKeyRelatedField(
-        queryset=__import__('patients.models', fromlist=['Appointment']).Appointment.objects.filter(status='Scheduled', clinic_queue_entry__isnull=True),
+        queryset=Appointment.objects.filter(status=Appointment.Status.SCHEDULED, clinic_queue_entry__isnull=True),
         required=False, allow_null=True,
     )
     reason = serializers.CharField(required=False, allow_blank=True, max_length=255)
