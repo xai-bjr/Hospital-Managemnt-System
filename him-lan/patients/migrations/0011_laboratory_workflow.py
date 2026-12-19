@@ -77,6 +77,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 'ordering': ('created_at', 'pk'),
+                'permissions': [('verify_laborderitem', 'Can independently verify laboratory results')],
                 'indexes': [
                     models.Index(fields=['status', 'created_at'], name='lab_item_status_date_idx'),
                     models.Index(fields=['order', 'status'], name='lab_item_order_status_idx'),
