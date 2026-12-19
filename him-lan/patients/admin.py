@@ -109,7 +109,7 @@ class VitalSignAdmin(admin.ModelAdmin):
 
 @admin.register(Appointment)
 class AppointmentAdmin(admin.ModelAdmin):
-    list_display = ("appointment_date", "patient", "doctor", "status")
+    list_display = ("appointment_date", "duration_minutes", "patient", "doctor", "status")
     list_filter = ("status", "appointment_date", "doctor__department")
     search_fields = (
         "patient__health_id", "patient__first_name", "patient__last_name",
