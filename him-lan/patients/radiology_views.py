@@ -6,6 +6,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
+from .facility_access import filter_patient_linked_queryset
 from .models import AuditEvent, ImagingOrder, ImagingReport
 from .radiology_forms import (
     ImagingCancellationForm, ImagingOrderForm, ImagingReportForm, ImagingScheduleForm,
@@ -91,9 +92,12 @@ def imaging_order_add(request):
 @staff_permission_required("patients.view_imagingorder", require_patient_view=True)
 def imaging_order_detail(request, pk):
     order = get_object_or_404(
-        ImagingOrder.objects.select_related(
-            "patient", "encounter", "ordering_doctor", "requested_by",
-            "scheduled_by", "started_by", "performed_by", "cancelled_by",
+        filter_patient_linked_queryset(
+            request.user,
+            ImagingOrder.objects.select_related(
+                "patient", "encounter", "ordering_doctor", "requested_by",
+                "scheduled_by", "started_by", "performed_by", "cancelled_by",
+            ),
         ),
         pk=pk,
     )
@@ -146,7 +150,7 @@ def imaging_order_detail(request, pk):
 def imaging_order_action(request, pk, action):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    order = get_object_or_404(ImagingOrder, pk=pk)
+    order = get_object_or_404(filter_patient_linked_queryset(request.user, ImagingOrder.objects.all()), pk=pk)
     try:
         if action == "schedule":
             form = ImagingScheduleForm(request.POST)
@@ -204,7 +208,7 @@ def imaging_report_add(request, pk):
 
 @staff_permission_required("patients.change_imagingreport", require_patient_view=True)
 def imaging_report_edit(request, pk):
-    report = get_object_or_404(ImagingReport.objects.select_related("order"), pk=pk)
+    report = get_object_or_404(filter_patient_linked_queryset(request.user, ImagingReport.objects.select_related("order")), pk=pk)
     if report.status != ImagingReport.Status.DRAFT:
         messages.error(request, "Submitted or verified reports cannot be edited.")
         return redirect("imaging_order_detail", pk=report.order_id)
@@ -235,7 +239,7 @@ def imaging_report_edit(request, pk):
 def imaging_report_submit(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    report = get_object_or_404(ImagingReport, pk=pk)
+    report = get_object_or_404(filter_patient_linked_queryset(request.user, ImagingReport.objects.all()), pk=pk)
     try:
         submit_imaging_report(report=report, actor=request.user)
     except ValidationError as exc:
