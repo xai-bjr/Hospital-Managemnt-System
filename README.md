@@ -14,7 +14,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Patient registration, search, pagination, editing and soft deactivation.
 - Unique local `HIM-...` health IDs and a basic duplicate warning using name, date of birth and contact number when all are supplied. This is not a national or cross-hospital identity service.
 - Soft deactivation releases an assigned bed and retains linked appointments, vital-sign entries and invoices.
-- Appointment listing and scheduling with exact doctor/timestamp conflict validation in forms, serializers and a database constraint.
+- Appointment listing and scheduling with configurable slot durations (5–240 minutes), overlapping-slot validation in forms and API serializers, transactional per-doctor scheduling, and a database constraint for exact duplicate starts.
 - Department, doctor, ward and bed administration through Django Admin, including bed uniqueness, one-to-one assignments and bed occupancy synchronization.
 - Manually entered vital-sign records in Django Admin. No device capture or clinical interpretation.
 - Clinic billing workspace with a priced service catalogue, encounter-linked charge lines and historical price snapshots, reasoned charge voiding before invoicing, one immutable invoice snapshot per encounter, and an attributed partial/full payment receipt ledger for counter or insurer settlement. Online payment processing, tax calculation, credit notes/refunds and accounting reconciliation are not implemented.
