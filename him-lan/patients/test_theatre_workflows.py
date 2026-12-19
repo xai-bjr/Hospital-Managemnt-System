@@ -6,12 +6,12 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from .theatre_services import (
-    create_operating_theatre, create_surgical_case,
+    create_surgical_case,
     record_surgical_checklist, transition_surgical_case,
 )
 from .models import (
     Department, Doctor, FacilityBranch, OperatingTheatre,
-    Patient, SurgicalCase, SurgicalCaseEvent,
+    Patient, SurgicalCase,
 )
 
 
