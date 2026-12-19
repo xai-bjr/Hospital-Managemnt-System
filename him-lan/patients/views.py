@@ -188,6 +188,12 @@ def patient_detail(request, pk):
         ).prefetch_related("items", "payments").order_by("-date_issued")[:20]
         record_view_event(request, "patients.invoice", patient.pk)
 
+    if request.user.has_perm("patients.view_referral"):
+        context["referrals"] = patient.referrals.select_related(
+            "referring_doctor", "referred_to_doctor", "encounter"
+        ).order_by("-created_at")[:20]
+        record_view_event(request, "patients.referral", patient.pk)
+
     if (
         request.user.has_perm("patients.view_nursingobservation")
         and request.user.has_perm("patients.view_admission")
