@@ -1,6 +1,13 @@
 from rest_framework.permissions import DjangoModelPermissions
 
 
+PATIENT_LINKED_MODELS = {
+    "patient", "appointment", "vitalsign", "invoice", "admission",
+    "admissiontransfer", "clinicqueueentry", "clinicalencounter",
+    "laborder", "laborderitem", "encountercharge", "invoicepayment",
+}
+
+
 class HIMSModelPermissions(DjangoModelPermissions):
     """Require active staff and explicit model permissions, including custom actions."""
 
@@ -22,10 +29,20 @@ class HIMSModelPermissions(DjangoModelPermissions):
     def has_permission(self, request, view):
         self._view_action = getattr(view, "action", None)
         user = request.user
-        return bool(
+        if not (
             user
             and user.is_authenticated
             and user.is_active
             and user.is_staff
-            and super().has_permission(request, view)
-        )
+        ):
+            return False
+
+        queryset = getattr(view, "queryset", None)
+        model = getattr(queryset, "model", None)
+        if (
+            model
+            and model._meta.model_name in PATIENT_LINKED_MODELS
+            and not user.has_perm("patients.view_patient")
+        ):
+            return False
+        return super().has_permission(request, view)
