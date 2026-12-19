@@ -104,7 +104,7 @@ def patient_portal_request_cancel(request, pk):
 
 @staff_permission_required("patients.add_patientportalaccount", require_patient_view=True)
 def portal_account_link(request):
-    form = PortalAccountLinkForm(request.POST or None)
+    form = PortalAccountLinkForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             account = provision_patient_portal_account(
