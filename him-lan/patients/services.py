@@ -2,6 +2,8 @@
 from functools import wraps
 
 from django.core.exceptions import ValidationError
+
+from .facility_access import user_can_access_patient
 from django.db import transaction
 from django.utils import timezone
 
