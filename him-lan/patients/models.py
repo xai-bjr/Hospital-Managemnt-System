@@ -207,6 +207,7 @@ class Appointment(models.Model):
         SCHEDULED = "Scheduled", "Scheduled"
         COMPLETED = "Completed", "Completed"
         CANCELLED = "Cancelled", "Cancelled"
+        NO_SHOW = "No-show", "No-show"
 
     patient = models.ForeignKey(
         Patient, on_delete=models.PROTECT, related_name="appointments"
