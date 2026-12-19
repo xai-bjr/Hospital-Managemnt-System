@@ -31,14 +31,15 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 
 ## Important access-control boundary
 
-Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Five optional groups are created by the role setup command:
+Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Six optional groups are created by the role setup command:
 
 | Group | Intended scope |
 |---|---|
 | HIMS Administrators | Administrative access to the application models and audit-event viewing |
 | HIMS Front Desk | Patient registration/deactivation, appointments, admission/transfer/discharge and basic reference records |
 | HIMS Clinicians | Patient and admission read access, vital-sign entry and appointment read access |
-| HIMS Billing | Patient read access and invoice management |
+| HIMS Billing | Patient read access, encounter charges, invoices and counter/insurer receipts |
+| HIMS Laboratory | Patient read access, laboratory order visibility, sample/result workflow and independent verification |
 | HIMS Stores | General supply catalogue, batch and stock movement operations |
 
 The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
