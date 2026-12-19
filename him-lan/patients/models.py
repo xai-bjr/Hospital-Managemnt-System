@@ -972,3 +972,194 @@ class InvoicePayment(models.Model):
 
     def __str__(self):
         return f"Receipt #{self.pk} — Invoice #{self.invoice_id} — {self.amount}"
+
+
+def generate_lab_accession():
+    """Generate a non-semantic unique accession for a synthetic lab workflow."""
+    return f"LAB-{uuid.uuid4().hex[:12].upper()}"
+
+
+class LabTestCatalog(models.Model):
+    """Administrative catalogue of laboratory test definitions."""
+
+    code = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=140)
+    specimen_type = models.CharField(max_length=80)
+    result_unit = models.CharField(max_length=40, blank=True)
+    reference_range = models.CharField(
+        max_length=160, blank=True,
+        help_text="Informational text configured by the laboratory; not a clinical interpretation.",
+    )
+    instructions = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        indexes = [
+            models.Index(fields=("is_active", "name"), name="lab_test_active_name_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+
+class LabOrder(models.Model):
+    class Status(models.TextChoices):
+        ORDERED = "Ordered", "Ordered"
+        IN_PROGRESS = "In progress", "In progress"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="lab_orders"
+    )
+    encounter = models.ForeignKey(
+        ClinicalEncounter, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="lab_orders",
+    )
+    ordering_doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="lab_orders"
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.ORDERED, db_index=True
+    )
+    clinical_notes = models.TextField(blank=True)
+    ordered_at = models.DateTimeField(default=timezone.now, db_index=True)
+    ordered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_lab_orders_created",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-ordered_at", "-pk")
+        indexes = [
+            models.Index(fields=("status", "ordered_at"), name="lab_order_status_date_idx"),
+            models.Index(fields=("patient", "ordered_at"), name="lab_order_patient_date_idx"),
+        ]
+        permissions = [
+            ("cancel_laborder", "Can cancel eligible laboratory orders"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot receive new laboratory orders."
+        if self.encounter_id:
+            if self.encounter.patient_id != self.patient_id:
+                errors["encounter"] = "The encounter belongs to a different patient."
+            if self.encounter.doctor_id != self.ordering_doctor_id:
+                errors["ordering_doctor"] = "The ordering doctor must match the selected encounter."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Lab order #{self.pk} — {self.patient}"
+
+
+class LabOrderItem(models.Model):
+    class Status(models.TextChoices):
+        ORDERED = "Ordered", "Ordered"
+        COLLECTED = "Collected", "Collected"
+        IN_PROGRESS = "In progress", "In progress"
+        RESULTED = "Resulted", "Resulted"
+        VERIFIED = "Verified", "Verified"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    order = models.ForeignKey(
+        LabOrder, on_delete=models.PROTECT, related_name="items"
+    )
+    test = models.ForeignKey(
+        LabTestCatalog, on_delete=models.PROTECT, related_name="order_items"
+    )
+    accession_number = models.CharField(
+        max_length=24, unique=True, default=generate_lab_accession, editable=False
+    )
+    specimen_type = models.CharField(max_length=80)
+    result_unit = models.CharField(max_length=40, blank=True)
+    reference_range_snapshot = models.CharField(max_length=160, blank=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.ORDERED, db_index=True
+    )
+    collected_at = models.DateTimeField(null=True, blank=True)
+    collected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_lab_samples_collected",
+    )
+    resulted_at = models.DateTimeField(null=True, blank=True)
+    resulted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_lab_results_entered",
+    )
+    result_value = models.TextField(blank=True)
+    result_notes = models.TextField(blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="hims_lab_results_verified",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        indexes = [
+            models.Index(fields=("status", "created_at"), name="lab_item_status_date_idx"),
+            models.Index(fields=("order", "status"), name="lab_item_order_status_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Ordered", collected_at__isnull=True, collected_by__isnull=True)
+                    | Q(status__in=("Collected", "In progress", "Resulted", "Verified", "Cancelled"))
+                ),
+                name="lab_item_collection_state_ok",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status__in=("Ordered", "Collected", "In progress", "Cancelled"), resulted_at__isnull=True, resulted_by__isnull=True)
+                    | Q(status__in=("Resulted", "Verified"), resulted_at__isnull=False, resulted_by__isnull=False)
+                ),
+                name="lab_item_result_state_ok",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="Verified", verified_at__isnull=False, verified_by__isnull=False)
+                    | Q(status__in=("Ordered", "Collected", "In progress", "Resulted", "Cancelled"), verified_at__isnull=True, verified_by__isnull=True)
+                ),
+                name="lab_item_verification_state_ok",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.test_id and self.order_id and self.order.status == LabOrder.Status.CANCELLED:
+            errors["order"] = "Items cannot be modified on a cancelled laboratory order."
+        if self.status in {
+            self.Status.COLLECTED, self.Status.IN_PROGRESS, self.Status.RESULTED, self.Status.VERIFIED
+        } and (not self.collected_at or not self.collected_by_id):
+            errors["collected_at"] = "A collected sample must record who collected it and when."
+        if self.status in {self.Status.RESULTED, self.Status.VERIFIED}:
+            if not self.result_value.strip() or not self.resulted_at or not self.resulted_by_id:
+                errors["result_value"] = "A result value, author and timestamp are required."
+        if self.status == self.Status.VERIFIED:
+            if not self.verified_at or not self.verified_by_id:
+                errors["verified_at"] = "A verified result must record who verified it and when."
+        elif self.verified_at or self.verified_by_id:
+            errors["verified_at"] = "Verification metadata is only permitted for verified results."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk and LabOrderItem.objects.filter(
+            pk=self.pk, status=self.Status.VERIFIED
+        ).exists():
+            raise ValidationError("Verified laboratory results are immutable; use a reviewed correction workflow.")
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.accession_number} — {self.test.name}"
