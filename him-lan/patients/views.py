@@ -626,7 +626,7 @@ def clinic_queue(request):
 
 @staff_permission_required("patients.add_clinicqueueentry", require_patient_view=True)
 def clinic_check_in(request):
-    form = ClinicCheckInForm(request.POST or None)
+    form = ClinicCheckInForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             entry = check_in_patient(
@@ -899,7 +899,7 @@ def referral_list(request):
 
 @staff_permission_required("patients.add_referral", require_patient_view=True)
 def referral_add(request):
-    form = ReferralForm(request.POST or None)
+    form = ReferralForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             referral = create_referral(
@@ -1084,7 +1084,7 @@ def lab_order_list(request):
 
 @staff_permission_required("patients.add_laborder", require_patient_view=True)
 def lab_order_add(request):
-    form = LabOrderForm(request.POST or None)
+    form = LabOrderForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             order = create_lab_order(
