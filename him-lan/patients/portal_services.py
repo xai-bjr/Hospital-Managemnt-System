@@ -4,6 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .appointment_services import save_appointment
+from .facility_access import user_can_access_patient
 from .middleware import audit_context, current_audit_context
 from .models import Appointment, PatientPortalAccount, PortalAppointmentRequest
 
@@ -25,6 +26,8 @@ def provision_patient_portal_account(
         raise ValidationError({"user": "Choose an active non-staff user account."})
     if not patient.is_active:
         raise ValidationError({"patient": "Inactive patient records cannot use the portal."})
+    if not user_can_access_patient(verified_by, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     if not consent_confirmed:
         raise ValidationError({"consent_confirmed": "Record the patient's consent before enabling access."})
     if not verification_note or not verification_note.strip():
