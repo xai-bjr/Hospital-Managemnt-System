@@ -300,12 +300,12 @@ def admission_add(request):
 
 @staff_permission_required("patients.view_admission", require_patient_view=True)
 def admission_detail(request, pk):
-    admission = get_object_or_404(
-        Admission.objects.select_related(
-            "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
-        ).prefetch_related("transfers", "nursing_observations"),
-        pk=pk,
-    )
+    admission_queryset = Admission.objects.select_related(
+        "patient", "ward", "bed", "attending_doctor", "admitted_by", "discharged_by"
+    ).prefetch_related("transfers")
+    if request.user.has_perm("patients.view_nursingobservation"):
+        admission_queryset = admission_queryset.prefetch_related("nursing_observations")
+    admission = get_object_or_404(admission_queryset, pk=pk)
     record_view_event(request, "patients.admission", admission.pk)
     return render(request, "patients/admission_detail.html", {
         "admission": admission,
