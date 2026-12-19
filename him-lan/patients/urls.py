@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views, icu_views
+from . import views, pharmacy_views, portal_views, radiology_views, facility_scope_views, emergency_views, icu_views, theatre_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -43,6 +43,12 @@ urlpatterns = [
     path("icu/", icu_views.icu_station, name="icu_station"),
     path("icu/admissions/<int:pk>/", icu_views.icu_admission_detail, name="icu_admission_detail"),
     path("icu/admissions/<int:pk>/flowsheet/add/", icu_views.icu_flowsheet_add, name="icu_flowsheet_add"),
+    path("theatre/", theatre_views.theatre_board, name="theatre_board"),
+    path("theatre/resources/add/", theatre_views.operating_theatre_add, name="operating_theatre_add"),
+    path("theatre/cases/add/", theatre_views.surgical_case_add, name="surgical_case_add"),
+    path("theatre/cases/<int:pk>/", theatre_views.surgical_case_detail, name="surgical_case_detail"),
+    path("theatre/cases/<int:pk>/checklist/", theatre_views.surgical_case_checklist, name="surgical_case_checklist"),
+    path("theatre/cases/<int:pk>/transition/", theatre_views.surgical_case_transition, name="surgical_case_transition"),
     path("radiology/", radiology_views.imaging_order_list, name="imaging_order_list"),
     path("radiology/orders/add/", radiology_views.imaging_order_add, name="imaging_order_add"),
     path("radiology/orders/<int:pk>/", radiology_views.imaging_order_detail, name="imaging_order_detail"),
