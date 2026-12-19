@@ -1694,7 +1694,7 @@ class LaboratoryWorkflowTests(StaffTestCase):
         )
         reader_permissions = Permission.objects.filter(
             content_type__app_label="patients",
-            codename__in=("view_laborder", "view_laborderitem"),
+            codename__in=("view_patient", "view_laborder", "view_laborderitem"),
         )
         reader.user_permissions.add(*reader_permissions)
         self.client.force_login(reader)
