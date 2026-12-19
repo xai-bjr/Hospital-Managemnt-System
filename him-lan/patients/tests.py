@@ -29,6 +29,7 @@ PATIENT_PERMISSIONS = (
     "view_stockmovement", "add_stockmovement",
     "view_clinicqueueentry", "add_clinicqueueentry", "change_clinicqueueentry",
     "view_clinicalencounter", "add_clinicalencounter", "change_clinicalencounter",
+    "add_clinicalencounteraddendum",
     "view_billingcatalogitem", "add_billingcatalogitem", "change_billingcatalogitem",
     "view_encountercharge", "add_encountercharge", "change_encountercharge",
     "add_invoice", "view_invoiceitem", "view_invoicepayment", "add_invoicepayment",
@@ -1146,6 +1147,7 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
         self.assertIn("add_clinicalencounter", codenames)
         self.assertIn("change_clinicalencounter", codenames)
         self.assertIn("change_clinicqueueentry", codenames)
+        self.assertIn("add_clinicalencounteraddendum", codenames)
 
 
     def test_signing_linked_visit_completes_scheduled_appointment(self):
