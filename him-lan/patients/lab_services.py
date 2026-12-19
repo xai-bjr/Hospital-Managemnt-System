@@ -46,15 +46,18 @@ def create_lab_order(*, patient, ordering_doctor, tests, actor, encounter=None, 
             raise ValidationError({'encounter': 'The encounter belongs to a different patient.'})
         if encounter.doctor_id != ordering_doctor.pk:
             raise ValidationError({'ordering_doctor': 'The selected doctor does not own this encounter.'})
+    requested_test_ids = [test.pk for test in tests]
+    if not requested_test_ids:
+        raise ValidationError({'tests': 'Select at least one active laboratory test.'})
+    if len(set(requested_test_ids)) != len(requested_test_ids):
+        raise ValidationError({'tests': 'The same laboratory test cannot be added twice to one order.'})
     selected_tests = list(
         LabTestCatalog.objects.select_for_update().filter(
-            pk__in=[test.pk for test in tests], is_active=True
+            pk__in=requested_test_ids, is_active=True
         ).order_by('pk')
     )
-    if not selected_tests:
-        raise ValidationError({'tests': 'Select at least one active laboratory test.'})
-    if len({test.pk for test in selected_tests}) != len(selected_tests):
-        raise ValidationError({'tests': 'The same laboratory test cannot be added twice to one order.'})
+    if len(selected_tests) != len(requested_test_ids):
+        raise ValidationError({'tests': 'One or more selected laboratory tests are inactive or unavailable.'})
     order = LabOrder(
         patient=patient, encounter=encounter, ordering_doctor=ordering_doctor,
         clinical_notes=(clinical_notes or '').strip(), ordered_by=actor,
