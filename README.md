@@ -4,7 +4,7 @@ A Django-based educational and development prototype for basic hospital administ
 
 **Project website:** <https://xai-bjr.github.io/Hospital-Managemnt-System/>
 
-The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
+The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. The full product delivery sequence is tracked in [ROADMAP_FULL_HIMS.md](ROADMAP_FULL_HIMS.md), and the target LAN/remote deployment topology is documented in [DEPLOYMENT_LAN_REMOTE.md](DEPLOYMENT_LAN_REMOTE.md). [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
 
 ## Current implemented prototype scope
 
