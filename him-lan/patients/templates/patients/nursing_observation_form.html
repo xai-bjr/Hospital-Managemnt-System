@@ -1,0 +1,35 @@
+{% extends 'patients/base.html' %}
+{% block title %}Record nursing observation | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <a class="text-decoration-none" href="{% url 'admission_detail' admission.pk %}">← Back to admission</a>
+  <h1 class="h3 mt-2 mb-1">Record nursing observation</h1>
+  <p class="text-muted mb-0">{{ admission.patient.first_name }} {{ admission.patient.last_name }} · {{ admission.patient.health_id }} · {{ admission.ward.name }} / {{ admission.bed.bed_number }}</p>
+</div>
+<div class="alert alert-warning">
+  Enter the observed value and its unit. The system stores the entry as an attributed record and does not determine whether a reading is normal or abnormal.
+  Corrections must be recorded as a new observation with an explanatory note; existing observations cannot be edited or deleted through the application.
+</div>
+<div class="card">
+  <div class="card-body p-4">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="row g-3">
+      {% for field in form %}
+        <div class="{% if field.name == 'notes' %}col-12{% else %}col-md-6 col-xl-4{% endif %}">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+          {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <button class="btn btn-primary" type="submit">Save observation</button>
+        <a class="btn btn-outline-secondary" href="{% url 'admission_detail' admission.pk %}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
