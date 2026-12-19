@@ -38,6 +38,7 @@
         {% if perms.patients.add_patientportalaccount %}<a href="{% url 'portal_account_link' %}">Link portal account</a>{% endif %}
         {% if perms.patients.view_portalappointmentrequest %}<a href="{% url 'portal_request_review_list' %}">Portal requests</a>{% endif %}
         {% if perms.patients.view_medicationprescription %}<a href="{% url 'medication_prescription_list' %}">Prescriptions</a>{% endif %}
+        {% if perms.patients.view_emergencyvisit %}<a href="{% url 'emergency_board' %}">Emergency</a>{% endif %}
         {% if perms.patients.view_imagingorder %}<a href="{% url 'imaging_order_list' %}">Radiology</a>{% endif %}
         {% if perms.patients.view_facilitybranch and perms.patients.view_stafffacilityscope %}<a href="{% url 'facility_scope_dashboard' %}">Facility access</a>{% endif %}
         {% if perms.patients.view_supplyitem %}<a href="{% url 'inventory_list' %}">Stores &amp; supplies</a>{% endif %}
