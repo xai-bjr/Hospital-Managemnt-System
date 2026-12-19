@@ -31,18 +31,20 @@ from .clinic_services import (
 
 from .decorators import staff_permission_required
 from .forms import (
-    AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, NursingObservationForm, PatientForm,
-    StockMovementForm, SupplyItemForm, SupplyLotForm,
+    AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, NursingObservationForm,
+    PatientForm, ReferralActionForm, ReferralForm, StockMovementForm, SupplyItemForm,
+    SupplyLotForm,
 )
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
     ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
-    NursingObservation, Patient, StockMovement, SupplyItem, SupplyLot,
+    NursingObservation, Patient, Referral, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
 )
 from .nursing_services import record_nursing_observation
+from .referral_services import create_referral, transition_referral
 from .appointment_services import save_appointment
 
 
@@ -837,6 +839,118 @@ def encounter_invoice_generate(request, pk):
         return redirect("encounter_billing", pk=pk)
     messages.success(request, f"Invoice #{invoice.pk} generated.")
     return redirect("invoice_detail", pk=invoice.pk)
+
+
+@staff_permission_required("patients.view_referral", require_patient_view=True)
+def referral_list(request):
+    record_view_event(request, "patients.referral", "list")
+    query = request.GET.get("q", "").strip()
+    selected_status = request.GET.get("status", "").strip()
+    referrals = Referral.objects.select_related(
+        "patient", "referring_doctor", "referred_to_doctor", "encounter"
+    )
+    if query:
+        referrals = referrals.filter(
+            Q(patient__health_id__icontains=query)
+            | Q(patient__first_name__icontains=query)
+            | Q(patient__last_name__icontains=query)
+            | Q(destination_specialty__icontains=query)
+            | Q(destination_facility__icontains=query)
+            | Q(referral_reason__icontains=query)
+        )
+    if selected_status in Referral.Status.values:
+        referrals = referrals.filter(status=selected_status)
+    page_obj = Paginator(referrals, 25).get_page(request.GET.get("page"))
+    return render(request, "patients/referral_list.html", {
+        "page_obj": page_obj,
+        "referrals": page_obj.object_list,
+        "query": query,
+        "selected_status": selected_status,
+        "status_choices": Referral.Status.choices,
+    })
+
+
+@staff_permission_required("patients.add_referral", require_patient_view=True)
+def referral_add(request):
+    form = ReferralForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            referral = create_referral(
+                cleaned_data=form.cleaned_data,
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, f"Referral #{referral.pk} created as a draft.")
+            return redirect("referral_detail", pk=referral.pk)
+    return render(request, "patients/referral_form.html", {"form": form})
+
+
+@staff_permission_required("patients.view_referral", require_patient_view=True)
+def referral_detail(request, pk):
+    referral = get_object_or_404(
+        Referral.objects.select_related(
+            "patient", "encounter", "referring_doctor", "referred_to_doctor",
+            "created_by", "updated_by",
+        ).prefetch_related("events__actor"),
+        pk=pk,
+    )
+    record_view_event(request, "patients.referral", referral.pk)
+    return render(request, "patients/referral_detail.html", {
+        "referral": referral,
+        "events": referral.events.select_related("actor").all(),
+        "can_change": request.user.has_perm("patients.change_referral"),
+    })
+
+
+@staff_permission_required("patients.change_referral", require_patient_view=True)
+def referral_action(request, pk, action):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    referral = get_object_or_404(Referral, pk=pk)
+    status_by_action = {
+        "send": Referral.Status.SENT,
+        "accept": Referral.Status.ACCEPTED,
+        "complete": Referral.Status.COMPLETED,
+        "cancel": Referral.Status.CANCELLED,
+    }
+    target_status = status_by_action.get(action)
+    if target_status is None:
+        messages.error(request, "Unknown referral action.")
+        return redirect("referral_detail", pk=referral.pk)
+
+    form = ReferralActionForm(request.POST)
+    if form.is_valid():
+        try:
+            transition_referral(
+                referral=referral,
+                target_status=target_status,
+                actor=request.user,
+                notes=form.cleaned_data["notes"],
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, f"Referral #{referral.pk} updated to {target_status}.")
+            return redirect("referral_detail", pk=referral.pk)
+
+    return render(request, "patients/referral_action_form.html", {
+        "referral": referral,
+        "form": form,
+        "action": action,
+        "target_status": target_status,
+    })
 
 
 @staff_permission_required("patients.view_invoice", require_patient_view=True)
