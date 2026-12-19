@@ -58,7 +58,7 @@ def patient_portal_appointment_request(request):
     form = PortalAppointmentRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            portal_request = create_portal_appointment_request(
+            create_portal_appointment_request(
                 account=account,
                 requested_for=form.cleaned_data["requested_for"],
                 requested_doctor=form.cleaned_data.get("requested_doctor"),
