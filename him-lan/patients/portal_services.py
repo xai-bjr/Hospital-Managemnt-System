@@ -128,3 +128,24 @@ def review_portal_appointment_request(*, portal_request, reviewer, decision, dec
     with _audit_as(reviewer):
         portal_request.save()
     return portal_request
+
+
+@transaction.atomic
+def disable_patient_portal_account(*, account, actor, reason):
+    account = PatientPortalAccount.objects.select_for_update().get(pk=account.pk)
+    if not account.is_enabled:
+        raise ValidationError("This portal account is already disabled.")
+    if not actor.is_staff:
+        raise ValidationError("Only an authorized staff account can disable portal access.")
+    if not reason or not reason.strip():
+        raise ValidationError({"reason": "A reason is required to disable portal access."})
+    account.is_enabled = False
+    account.disabled_by = actor
+    account.disabled_at = timezone.now()
+    account.disable_reason = reason.strip()
+    account.full_clean()
+    with _audit_as(actor):
+        account.save(update_fields=(
+            "is_enabled", "disabled_by", "disabled_at", "disable_reason", "updated_at",
+        ))
+    return account
