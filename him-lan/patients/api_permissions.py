@@ -12,6 +12,7 @@ PATIENT_LINKED_MODELS = {
     "portalappointmentrequest", "emergencyvisit",
     "emergencytriageassessment", "icuflowsheetentry",
     "surgicalcase", "surgicalcaseevent",
+    "bloodproductrequest", "bloodproductallocation",
 }
 
 
