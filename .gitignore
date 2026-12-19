@@ -223,3 +223,9 @@ __marimo__/
 media/
 staticfiles/
 backups/
+
+# Production runtime secrets and private deployment certificates
+.env.production
+.env.production.local
+!.env.production.example
+secrets/
