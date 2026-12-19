@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    ImagingOrder, ImagingReport, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -595,3 +595,27 @@ class ImagingReportAdmin(ImagingReadOnlyAdmin):
     search_fields = ("order__accession_number", "order__patient__health_id")
     list_select_related = ("order", "authored_by", "submitted_by", "verified_by")
     readonly_fields = tuple(field.name for field in ImagingReport._meta.fields)
+
+
+@admin.register(FacilityBranch)
+class FacilityBranchAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "is_active", "created_at")
+    list_filter = ("is_active",)
+    search_fields = ("code", "name", "address")
+
+
+@admin.register(StaffFacilityScope)
+class StaffFacilityScopeAdmin(admin.ModelAdmin):
+    list_display = ("user", "branch", "department", "is_global", "is_active", "granted_by", "granted_at")
+    list_filter = ("is_global", "is_active", "branch", "department")
+    search_fields = ("user__username", "branch__name", "department__name")
+    readonly_fields = tuple(field.name for field in StaffFacilityScope._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
