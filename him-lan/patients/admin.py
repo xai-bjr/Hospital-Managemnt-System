@@ -383,6 +383,12 @@ class LabOrderItemAdmin(admin.ModelAdmin):
     readonly_fields = tuple(field.name for field in LabOrderItem._meta.fields)
     date_hierarchy = "created_at"
 
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if not request.user.has_perm("patients.change_laborderitem"):
+            queryset = queryset.exclude(status=LabOrderItem.Status.RESULTED)
+        return queryset
+
     def has_add_permission(self, request):
         return False
 
