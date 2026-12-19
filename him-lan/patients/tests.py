@@ -1586,3 +1586,45 @@ class LaboratoryWorkflowTests(StaffTestCase):
         self.assertIn("add_laborder", clinician_codes)
         self.assertIn("view_laborderitem", clinician_codes)
         self.assertNotIn("verify_laborderitem", clinician_codes)
+
+
+    def test_clinician_sees_only_verified_results_in_workspace_and_admin(self):
+        from .lab_services import (
+            collect_lab_sample, enter_lab_result, start_lab_processing,
+            verify_lab_result,
+        )
+
+        order = self.create_order(tests=[self.test_a])
+        item = order.items.get()
+        collect_lab_sample(item=item, actor=self.staff)
+        start_lab_processing(item=item, actor=self.staff)
+        enter_lab_result(
+            item=item, result_value="HIDDEN-UNVERIFIED-RESULT",
+            actor=self.staff,
+        )
+        reader = get_user_model().objects.create_user(
+            username="clinician-lab-reader", password="test-only-password",
+            is_staff=True,
+        )
+        reader_permissions = Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_laborder", "view_laborderitem"),
+        )
+        reader.user_permissions.add(*reader_permissions)
+        self.client.force_login(reader)
+
+        detail = self.client.get(reverse("lab_order_detail", args=[order.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotContains(detail, "HIDDEN-UNVERIFIED-RESULT")
+        self.assertContains(detail, "awaiting independent verification")
+
+        admin_list = self.client.get(reverse("admin:patients_laborderitem_changelist"))
+        self.assertEqual(admin_list.status_code, 200)
+        self.assertNotContains(admin_list, "HIDDEN-UNVERIFIED-RESULT")
+
+        verifier = get_user_model().objects.create_user(
+            username="clinician-lab-verifier", password="test-only-password",
+        )
+        verify_lab_result(item=item, actor=verifier)
+        detail = self.client.get(reverse("lab_order_detail", args=[order.pk]))
+        self.assertContains(detail, "HIDDEN-UNVERIFIED-RESULT")
