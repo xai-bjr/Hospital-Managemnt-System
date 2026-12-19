@@ -223,9 +223,12 @@ class AppointmentTests(StaffTestCase):
         self.assertEqual(Appointment.objects.count(), 2)
 
     def test_form_detects_exact_time_conflict(self):
+        from datetime import datetime
+        from django.utils import timezone
+
         Appointment.objects.create(
             patient=self.patient, doctor=self.doctor,
-            appointment_date="2030-01-01T05:00:00Z",
+            appointment_date=timezone.make_aware(datetime(2030, 1, 1, 10, 0)),
         )
         form = AppointmentForm(data={
             "patient": self.patient.pk, "doctor": self.doctor.pk,
