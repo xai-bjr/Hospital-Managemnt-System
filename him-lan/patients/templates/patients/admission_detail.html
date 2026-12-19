@@ -68,12 +68,12 @@
       {% for observation in observations %}
         <tr>
           <td class="text-nowrap">{{ observation.recorded_at|date:"d M Y H:i" }}</td>
-          <td>{{ observation.temperature_c|default:"—" }}</td>
-          <td>{{ observation.heart_rate_bpm|default:"—" }}</td>
-          <td>{{ observation.respiratory_rate_bpm|default:"—" }}</td>
+          <td>{{ observation.temperature_c|default_if_none:"—" }}</td>
+          <td>{{ observation.heart_rate_bpm|default_if_none:"—" }}</td>
+          <td>{{ observation.respiratory_rate_bpm|default_if_none:"—" }}</td>
           <td>{% if observation.systolic_bp_mmhg and observation.diastolic_bp_mmhg %}{{ observation.systolic_bp_mmhg }}/{{ observation.diastolic_bp_mmhg }}{% else %}—{% endif %}</td>
-          <td>{{ observation.oxygen_saturation_percent|default:"—" }}</td>
-          <td>{{ observation.pain_score|default:"—" }}</td>
+          <td>{{ observation.oxygen_saturation_percent|default_if_none:"—" }}</td>
+          <td>{{ observation.pain_score|default_if_none:"—" }}</td>
           <td><div>{{ observation.notes|default:"—"|linebreaksbr }}</div><div class="small text-muted">{{ observation.recorded_by }}</div></td>
         </tr>
       {% empty %}
