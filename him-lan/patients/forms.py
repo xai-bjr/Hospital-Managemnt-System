@@ -355,14 +355,17 @@ class ReferralForm(forms.ModelForm):
             "external_reference": forms.TextInput(attrs={"class": "form-control"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["patient"].queryset = Patient.objects.filter(
-            is_active=True
+        self.fields["patient"].queryset = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True)
         ).order_by("last_name", "first_name")
-        self.fields["encounter"].queryset = ClinicalEncounter.objects.filter(
-            status=ClinicalEncounter.Status.SIGNED
-        ).select_related("patient", "doctor").order_by("-created_at")
+        self.fields["encounter"].queryset = filter_patient_linked_queryset(
+            user,
+            ClinicalEncounter.objects.filter(
+                status=ClinicalEncounter.Status.SIGNED
+            ).select_related("patient", "doctor"),
+        ).order_by("-created_at")
         self.fields["encounter"].required = False
         self.fields["referred_to_doctor"].queryset = Doctor.objects.filter(
             is_available=True
