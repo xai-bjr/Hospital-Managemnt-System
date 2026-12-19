@@ -13,7 +13,7 @@ WORKDIR /app/him-lan
 
 RUN groupadd --system app \
     && useradd --system --gid app --home-dir /home/app --create-home app \
-    && mkdir -p /data \
+    && mkdir -p /data /app/media /app/staticfiles \
     && chown -R app:app /app /data
 
 USER app
