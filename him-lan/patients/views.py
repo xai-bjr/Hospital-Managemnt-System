@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
-from .billing_forms import EncounterChargeForm, InvoicePaymentForm
+from .billing_forms import EncounterChargeForm, InvoicePaymentForm, VoidChargeForm
 from .billing_services import (
     add_encounter_charge, create_invoice_from_encounter,
     record_invoice_payment, void_encounter_charge,
@@ -621,9 +621,13 @@ def encounter_charge_void(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     charge = get_object_or_404(EncounterCharge, pk=pk)
+    form = VoidChargeForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a reason before voiding this charge.")
+        return redirect("encounter_billing", pk=charge.encounter_id)
     try:
         void_encounter_charge(
-            charge=charge, reason=request.POST.get("reason", ""), actor=request.user
+            charge=charge, reason=form.cleaned_data["reason"], actor=request.user
         )
     except ValidationError as exc:
         messages.error(request, "; ".join(exc.messages))
