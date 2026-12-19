@@ -96,6 +96,18 @@ def transition_queue_entry(*, queue_entry, target_status, actor):
                 patient=entry.patient, doctor=entry.doctor, queue_entry=entry,
                 appointment=entry.appointment, authored_by=actor,
             )
+    elif target_status in {ClinicQueueEntry.Status.CANCELLED, ClinicQueueEntry.Status.NO_SHOW}:
+        if entry.appointment_id:
+            appointment = Appointment.objects.select_for_update().get(pk=entry.appointment_id)
+            if appointment.status == Appointment.Status.SCHEDULED:
+                appointment.status = (
+                    Appointment.Status.CANCELLED
+                    if target_status == ClinicQueueEntry.Status.CANCELLED
+                    else Appointment.Status.NO_SHOW
+                )
+                appointment.save(update_fields=('status',))
+                _audit(actor, 'update', 'patients.appointment', appointment.pk, {'status': appointment.status})
+        update_fields = ('status',)
     elif target_status == ClinicQueueEntry.Status.COMPLETED:
         encounter = ClinicalEncounter.objects.filter(queue_entry=entry).first()
         if encounter is None or encounter.status != ClinicalEncounter.Status.SIGNED:
