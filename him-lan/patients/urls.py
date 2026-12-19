@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, pharmacy_views, portal_views
+from . import views, pharmacy_views, portal_views, radiology_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -31,6 +31,14 @@ urlpatterns = [
     path("laboratory/items/<int:pk>/action/<slug:action>/", views.lab_item_action, name="lab_item_action"),
     path("laboratory/items/<int:pk>/result/", views.lab_result_add, name="lab_result_add"),
     path("laboratory/orders/<int:pk>/cancel/", views.lab_order_cancel, name="lab_order_cancel"),
+    path("radiology/", radiology_views.imaging_order_list, name="imaging_order_list"),
+    path("radiology/orders/add/", radiology_views.imaging_order_add, name="imaging_order_add"),
+    path("radiology/orders/<int:pk>/", radiology_views.imaging_order_detail, name="imaging_order_detail"),
+    path("radiology/orders/<int:pk>/action/<slug:action>/", radiology_views.imaging_order_action, name="imaging_order_action"),
+    path("radiology/orders/<int:pk>/report/add/", radiology_views.imaging_report_add, name="imaging_report_add"),
+    path("radiology/reports/<int:pk>/edit/", radiology_views.imaging_report_edit, name="imaging_report_edit"),
+    path("radiology/reports/<int:pk>/submit/", radiology_views.imaging_report_submit, name="imaging_report_submit"),
+    path("radiology/reports/<int:pk>/verify/", radiology_views.imaging_report_verify, name="imaging_report_verify"),
     path("billing/catalog/", views.billing_catalog, name="billing_catalog"),
     path("billing/invoices/<int:pk>/", views.invoice_detail, name="invoice_detail"),
     path("billing/invoices/<int:pk>/payments/add/", views.invoice_payment_add, name="invoice_payment_add"),
