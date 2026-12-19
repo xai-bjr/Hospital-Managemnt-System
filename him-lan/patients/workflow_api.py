@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -124,11 +125,10 @@ class ClinicQueueViewSet(AuditedWorkflowViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         raw_date = self.request.query_params.get("date")
-        if raw_date:
-            selected_date = parse_date(raw_date)
-            if selected_date is None:
-                raise ValidationError({"date": "Use YYYY-MM-DD for the queue date."})
-            queryset = queryset.filter(queue_date=selected_date)
+        selected_date = parse_date(raw_date) if raw_date else timezone.localdate()
+        if selected_date is None:
+            raise ValidationError({"date": "Use YYYY-MM-DD for the queue date."})
+        queryset = queryset.filter(queue_date=selected_date)
         doctor_id = self.request.query_params.get("doctor")
         if doctor_id:
             if not doctor_id.isdigit():
