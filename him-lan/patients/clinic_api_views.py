@@ -70,7 +70,6 @@ class ClinicQueueViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         entry = serializer.save()
-        self._record_access('create', entry)
         return Response(ClinicQueueEntrySerializer(entry, context=self.get_serializer_context()).data, status=201)
 
     def _transition(self, request, target_status):
