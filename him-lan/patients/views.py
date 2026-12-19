@@ -405,3 +405,147 @@ def stock_movement_add(request):
         "form": form, "page_title": "Record stock movement",
         "submit_label": "Record movement",
     })
+
+
+from django.http import HttpResponseNotAllowed
+from django.utils.dateparse import parse_date
+
+from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
+from .clinic_services import (
+    check_in_patient, save_encounter_draft, sign_clinical_encounter,
+    transition_queue_entry,
+)
+from .models import ClinicQueueEntry, ClinicalEncounter
+
+
+@staff_permission_required("patients.view_clinicqueueentry")
+def clinic_queue(request):
+    """Display the selected daily outpatient queue, optionally for one doctor."""
+    selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
+    entries = ClinicQueueEntry.objects.filter(queue_date=selected_date).select_related(
+        "patient", "doctor", "appointment", "checked_in_by"
+    )
+    doctor_id = request.GET.get("doctor", "").strip()
+    if doctor_id.isdigit():
+        entries = entries.filter(doctor_id=int(doctor_id))
+    record_view_event(request, "patients.clinicqueueentry", selected_date.isoformat())
+    return render(request, "patients/clinic_queue.html", {
+        "entries": entries,
+        "selected_date": selected_date,
+        "doctors": Doctor.objects.filter(is_available=True).order_by("last_name", "first_name"),
+        "selected_doctor": doctor_id,
+        "waiting_count": entries.filter(status=ClinicQueueEntry.Status.WAITING).count(),
+        "called_count": entries.filter(status=ClinicQueueEntry.Status.CALLED).count(),
+        "consulting_count": entries.filter(status=ClinicQueueEntry.Status.IN_CONSULTATION).count(),
+    })
+
+
+@staff_permission_required("patients.add_clinicqueueentry")
+def clinic_check_in(request):
+    form = ClinicCheckInForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            entry = check_in_patient(
+                patient=form.cleaned_data["patient"],
+                doctor=form.cleaned_data["doctor"],
+                appointment=form.cleaned_data.get("appointment"),
+                reason=form.cleaned_data.get("reason", ""),
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(
+                request,
+                f"Checked in {entry.patient}. Queue number {entry.queue_number} for Dr. {entry.doctor.last_name}.",
+            )
+            return redirect("clinic_queue")
+    return render(request, "patients/clinic_checkin_form.html", {"form": form})
+
+
+@staff_permission_required("patients.change_clinicqueueentry")
+def clinic_queue_action(request, pk, action):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    entry = get_object_or_404(ClinicQueueEntry, pk=pk)
+    actions = {
+        "call": ClinicQueueEntry.Status.CALLED,
+        "start": ClinicQueueEntry.Status.IN_CONSULTATION,
+        "cancel": ClinicQueueEntry.Status.CANCELLED,
+        "no-show": ClinicQueueEntry.Status.NO_SHOW,
+    }
+    target_status = actions.get(action)
+    if target_status is None:
+        return JsonResponse({"detail": "Unknown queue action."}, status=404)
+    try:
+        entry = transition_queue_entry(
+            queue_entry=entry, target_status=target_status, actor=request.user
+        )
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+        return redirect("clinic_queue")
+    if target_status == ClinicQueueEntry.Status.IN_CONSULTATION:
+        encounter = get_object_or_404(ClinicalEncounter, queue_entry=entry)
+        return redirect("encounter_edit", pk=encounter.pk)
+    messages.success(request, f"Queue ticket {entry.queue_number}: {entry.status}.")
+    return redirect("clinic_queue")
+
+
+@staff_permission_required("patients.view_clinicalencounter")
+def patient_encounters(request, patient_pk):
+    patient = get_object_or_404(Patient, pk=patient_pk)
+    record_view_event(request, "patients.clinicalencounter", f"patient:{patient.pk}")
+    encounters = patient.clinical_encounters.select_related(
+        "doctor", "authored_by", "signed_by"
+    )
+    return render(request, "patients/patient_encounters.html", {
+        "patient": patient, "encounters": encounters,
+    })
+
+
+@staff_permission_required("patients.change_clinicalencounter")
+def encounter_edit(request, pk):
+    encounter = get_object_or_404(
+        ClinicalEncounter.objects.select_related(
+            "patient", "doctor", "queue_entry", "authored_by", "signed_by"
+        ),
+        pk=pk,
+    )
+    record_view_event(request, "patients.clinicalencounter", encounter.pk)
+    read_only = encounter.status == ClinicalEncounter.Status.SIGNED
+    form = ClinicalEncounterForm(
+        request.POST if request.method == "POST" and not read_only else None,
+        instance=encounter,
+    )
+    if request.method == "POST" and not read_only and form.is_valid():
+        try:
+            encounter = save_encounter_draft(
+                encounter=encounter,
+                actor=request.user,
+                cleaned_data=form.cleaned_data,
+            )
+            if request.POST.get("intent") == "sign":
+                encounter = sign_clinical_encounter(
+                    encounter=encounter, actor=request.user
+                )
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            if encounter.status == ClinicalEncounter.Status.SIGNED:
+                messages.success(request, "Encounter signed and queue ticket completed.")
+                return redirect("clinic_queue")
+            messages.success(request, "Encounter draft saved.")
+            return redirect("encounter_edit", pk=encounter.pk)
+    return render(request, "patients/encounter_form.html", {
+        "encounter": encounter, "form": form, "read_only": read_only,
+    })
