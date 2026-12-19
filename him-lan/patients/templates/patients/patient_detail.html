@@ -127,6 +127,21 @@
 </section>
 {% endif %}
 
+{% if surgical_cases %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Operating theatre cases</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in surgical_cases %}
+    <a class="list-group-item list-group-item-action" href="{% url 'surgical_case_detail' item.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ item.procedure_name }}</strong><span>{{ item.status }}</span></div>
+      <div class="small text-muted">{{ item.planned_start|date:"d M Y H:i" }} · {{ item.theatre.name }} · {{ item.surgeon }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="card-footer small text-muted">Scheduling and staff checklist records only; not a surgical decision-support system.</div>
+</section>
+{% endif %}
+
 {% if nursing_observations %}
 <section class="card mb-3">
   <div class="card-header bg-white"><h2 class="h5 mb-0">Nursing observations</h2></div>
