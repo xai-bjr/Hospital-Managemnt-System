@@ -3,7 +3,7 @@ from functools import wraps
 
 from django.core.exceptions import ValidationError
 
-from .facility_access import user_can_access_patient
+from .facility_access import user_can_access_patient, user_can_access_ward, user_can_access_doctor
 from django.db import transaction
 from django.utils import timezone
 
@@ -35,6 +35,10 @@ def admit_patient(*, patient, bed, actor, attending_doctor=None, reason=""):
         raise ValidationError({"patient": "Inactive patient records cannot be admitted."})
     if not user_can_access_patient(actor, patient):
         raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
+    if not user_can_access_ward(actor, bed.ward):
+        raise ValidationError({"bed": "The selected ward is outside your assigned branch or department scope."})
+    if attending_doctor and not user_can_access_doctor(actor, attending_doctor):
+        raise ValidationError({"attending_doctor": "The selected doctor is outside your assigned department scope."})
     if Admission.objects.select_for_update().filter(
         patient=patient, status=Admission.Status.ADMITTED
     ).exists():
@@ -74,6 +78,8 @@ def transfer_admission(*, admission, new_bed, actor, reason):
 
     if not user_can_access_patient(actor, admission.patient):
         raise ValidationError({"admission": "This patient is outside your assigned facility or department scope."})
+    if not user_can_access_ward(actor, new_bed.ward):
+        raise ValidationError({"bed": "The destination ward is outside your assigned branch or department scope."})
     if admission.status != Admission.Status.ADMITTED:
         raise ValidationError({"admission": "Only active admissions can be transferred."})
     if new_bed.pk == admission.bed_id:
