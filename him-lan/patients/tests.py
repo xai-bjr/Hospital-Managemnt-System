@@ -1082,3 +1082,47 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
         sign_clinical_encounter(encounter=encounter, actor=self.staff)
         appointment.refresh_from_db()
         self.assertEqual(appointment.status, Appointment.Status.COMPLETED)
+
+
+    def test_rest_api_check_in_queue_and_sign_encounter(self):
+        queue_url = reverse("api-clinic-queue-list")
+        created = self.api_client.post(
+            queue_url,
+            {"patient": self.patient.pk, "doctor": self.doctor.pk, "reason": "Synthetic API walk-in"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        entry_id = created.data["id"]
+        self.assertEqual(created.data["queue_number"], 1)
+
+        called = self.api_client.post(
+            reverse("api-clinic-queue-call", args=[entry_id]), {}, format="json"
+        )
+        self.assertEqual(called.status_code, 200, called.data)
+        started = self.api_client.post(
+            reverse("api-clinic-queue-start", args=[entry_id]), {}, format="json"
+        )
+        self.assertEqual(started.status_code, 200, started.data)
+        encounter_id = started.data["encounter_id"]
+        self.assertTrue(encounter_id)
+
+        updated = self.api_client.patch(
+            reverse("api-clinical-encounter-detail", args=[encounter_id]),
+            {"assessment": "Clinician-entered API assessment", "plan": "Clinician-entered API plan"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.data)
+        signed = self.api_client.post(
+            reverse("api-clinical-encounter-sign", args=[encounter_id]),
+            {}, format="json",
+        )
+        self.assertEqual(signed.status_code, 200, signed.data)
+        self.assertEqual(signed.data["status"], ClinicalEncounter.Status.SIGNED)
+
+        queue = self.api_client.get(queue_url)
+        self.assertEqual(queue.status_code, 200)
+        self.assertEqual(queue.data["results"][0]["status"], ClinicQueueEntry.Status.COMPLETED)
+
+    def test_queue_api_rejects_invalid_date_filter(self):
+        response = self.api_client.get(reverse("api-clinic-queue-list"), {"date": "not-a-date"})
+        self.assertEqual(response.status_code, 400)
