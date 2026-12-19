@@ -222,7 +222,7 @@ class AppointmentTests(StaffTestCase):
     def test_form_detects_exact_time_conflict(self):
         Appointment.objects.create(
             patient=self.patient, doctor=self.doctor,
-            appointment_date="2030-01-01T10:00:00Z",
+            appointment_date="2030-01-01T05:00:00Z",
         )
         form = AppointmentForm(data={
             "patient": self.patient.pk, "doctor": self.doctor.pk,
