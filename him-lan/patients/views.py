@@ -40,6 +40,7 @@ from .models import (
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
 )
+from .appointment_services import save_appointment
 
 
 def health_live(request):
@@ -210,9 +211,18 @@ def appointment_list(request):
 def appointment_add(request):
     form = AppointmentForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Appointment saved.")
-        return redirect("appointment_list")
+        try:
+            save_appointment(appointment=form.save(commit=False))
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, "Appointment saved.")
+            return redirect("appointment_list")
     return render(request, "patients/appointment_form.html", {"form": form})
 
 
@@ -222,9 +232,18 @@ def appointment_edit(request, pk):
     record_view_event(request, "patients.appointment", appointment.pk)
     form = AppointmentForm(request.POST or None, instance=appointment)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Appointment updated.")
-        return redirect("appointment_list")
+        try:
+            save_appointment(appointment=form.save(commit=False))
+        except ValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                for field, errors in exc.message_dict.items():
+                    for error in errors:
+                        form.add_error(field if field in form.fields else None, error)
+            else:
+                form.add_error(None, exc)
+        else:
+            messages.success(request, "Appointment updated.")
+            return redirect("appointment_list")
     return render(
         request,
         "patients/appointment_form.html",
