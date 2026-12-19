@@ -1158,11 +1158,28 @@ class LabOrderItem(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        if self.pk and LabOrderItem.objects.filter(
-            pk=self.pk, status=self.Status.VERIFIED
-        ).exists():
-            raise ValidationError("Verified laboratory results are immutable; use a reviewed correction workflow.")
+        if self.pk:
+            previous = LabOrderItem.objects.filter(pk=self.pk).values(
+                "status", "result_value", "result_notes", "resulted_at", "resulted_by_id"
+            ).first()
+            if previous and previous["status"] == self.Status.VERIFIED:
+                raise ValidationError(
+                    "Verified laboratory results are immutable; use a reviewed correction workflow."
+                )
+            if previous and previous["status"] == self.Status.RESULTED:
+                result_fields = ("result_value", "result_notes", "resulted_at", "resulted_by_id")
+                changed_result = any(
+                    previous[field] != getattr(self, field)
+                    for field in result_fields
+                )
+                if changed_result:
+                    raise ValidationError(
+                        "Submitted laboratory results are locked; use a reviewed correction workflow."
+                    )
         return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Laboratory order items are retained and cannot be deleted.")
 
     def __str__(self):
         return f"{self.accession_number} — {self.test.name}"
