@@ -4,7 +4,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
-    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport, EmergencyTriageAssessment, ICUFlowSheetEntry, EmergencyVisit, Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -648,3 +648,29 @@ class EmergencyTriageAssessmentAdmin(EmergencyWorkflowReadOnlyAdmin):
     search_fields = ("visit__visit_number", "visit__patient__health_id")
     list_select_related = ("visit", "assessed_by")
     readonly_fields = tuple(field.name for field in EmergencyTriageAssessment._meta.fields)
+
+
+@admin.register(ICUFlowSheetEntry)
+class ICUFlowSheetEntryAdmin(admin.ModelAdmin):
+    list_display = (
+        "admission", "parameter", "numeric_value", "text_value",
+        "unit", "recorded_at", "recorded_by",
+    )
+    list_filter = ("parameter", "recorded_at", "admission__ward")
+    search_fields = (
+        "admission__patient__health_id",
+        "admission__patient__first_name",
+        "admission__patient__last_name",
+        "recorded_by__username",
+    )
+    list_select_related = ("admission", "admission__patient", "recorded_by")
+    readonly_fields = tuple(field.name for field in ICUFlowSheetEntry._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
