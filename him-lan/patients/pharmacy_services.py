@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Case, IntegerField, Sum, Value, When
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .middleware import audit_context, current_audit_context
 from .models import (
     Admission, MedicationAdministration, MedicationBatch,
@@ -23,6 +24,8 @@ def create_medication_prescription(*, patient, prescriber, actor, encounter=None
     patient.refresh_from_db()
     if not patient.is_active:
         raise ValidationError({"patient": "Inactive patients cannot receive prescriptions."})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     if encounter and encounter.patient_id != patient.pk:
         raise ValidationError({"encounter": "The selected encounter belongs to another patient."})
     prescription = MedicationPrescription(
@@ -132,6 +135,8 @@ def dispense_prescription_item(*, prescription_item, actor, quantity):
     item = MedicationPrescriptionItem.objects.select_for_update().select_related(
         "prescription", "medication"
     ).get(pk=prescription_item.pk)
+    if not user_can_access_patient(actor, item.prescription.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     if item.prescription.status != MedicationPrescription.Status.SIGNED:
         raise ValidationError("Only signed prescriptions can be dispensed.")
     if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
@@ -198,6 +203,8 @@ def record_medication_administration(
     item = MedicationPrescriptionItem.objects.select_for_update().select_related(
         "prescription", "prescription__patient"
     ).get(pk=prescription_item.pk)
+    if not user_can_access_patient(actor, item.prescription.patient):
+        raise ValidationError("This patient is outside your assigned facility or department scope.")
     if item.prescription.status != MedicationPrescription.Status.SIGNED:
         raise ValidationError("Only signed prescriptions may have administration records.")
     if admission:
