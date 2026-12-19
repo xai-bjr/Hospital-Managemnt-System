@@ -13,7 +13,7 @@ from .forms import AppointmentForm, PatientForm
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
-    Invoice, InvoiceItem, InvoicePayment, Patient, StockMovement, SupplyItem,
+    Invoice, InvoiceItem, Patient, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
 )
 
@@ -1226,7 +1226,7 @@ class ClinicBillingTests(StaffTestCase):
         self.assertEqual(charge.line_total, Decimal("300.00"))
 
     def test_charge_currency_snapshot_survives_catalogue_currency_change(self):
-        charge = self.add_charge()
+        self.add_charge()
         self.catalog_item.currency_code = "USD"
         self.catalog_item.save(update_fields=("currency_code",))
         from .billing_services import create_invoice_from_encounter
