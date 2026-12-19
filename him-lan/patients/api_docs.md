@@ -95,6 +95,7 @@ Cookie: sessionid=<staff-session>; csrftoken=<csrf-token>
   "patient": 12,
   "doctor": 4,
   "appointment_date": "2027-02-01T10:30:00+05:00",
+  "duration_minutes": 30,
   "status": "Scheduled",
   "reason": "Administrative scheduling note"
 }
