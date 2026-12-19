@@ -6,6 +6,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
+from .facility_access import filter_patient_linked_queryset
 from .portal_forms import PortalAccountLinkForm, PortalAppointmentRequestForm, PortalRequestReviewForm, PortalRequestCancelForm
 from .models import AuditEvent, Doctor, PatientPortalAccount, PortalAppointmentRequest
 from .portal_services import (
@@ -18,8 +19,7 @@ from .portal_services import (
 def _portal_account(request):
     if request.user.is_staff:
         raise PermissionDenied
-    return get_object_or_404(
-        PatientPortalAccount.objects.select_related("patient", "user"),
+    return get_object_or_404(filter_patient_linked_queryset(request.user, PatientPortalAccount.objects.select_related("patient", "user")),
         user=request.user,
         is_enabled=True,
         patient__is_active=True,
@@ -83,8 +83,7 @@ def patient_portal_request_cancel(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     account = _portal_account(request)
-    portal_request = get_object_or_404(
-        PortalAppointmentRequest, pk=pk, account=account
+    portal_request = get_object_or_404(filter_patient_linked_queryset(request.user, PortalAppointmentRequest.objects.all()), pk=pk, account=account
     )
     form = PortalRequestCancelForm(request.POST)
     if form.is_valid():
@@ -146,7 +145,7 @@ def portal_request_review_list(request):
 def portal_request_review(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    portal_request = get_object_or_404(PortalAppointmentRequest, pk=pk)
+    portal_request = get_object_or_404(filter_patient_linked_queryset(request.user, PortalAppointmentRequest.objects.all()), pk=pk)
     form = PortalRequestReviewForm(request.POST)
     if form.is_valid():
         try:
@@ -182,7 +181,7 @@ def portal_account_list(request):
 def portal_account_disable(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    account = get_object_or_404(PatientPortalAccount, pk=pk)
+    account = get_object_or_404(filter_patient_linked_queryset(request.user, PatientPortalAccount.objects.all()), pk=pk)
     reason = request.POST.get("reason", "").strip()
     try:
         disable_patient_portal_account(account=account, actor=request.user, reason=reason)
