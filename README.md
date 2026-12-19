@@ -17,7 +17,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Appointment listing and scheduling with exact doctor/timestamp conflict validation in forms, serializers and a database constraint.
 - Department, doctor, ward and bed administration through Django Admin, including bed uniqueness, one-to-one assignments and bed occupancy synchronization.
 - Manually entered vital-sign records in Django Admin. No device capture or clinical interpretation.
-- Basic invoice line items using `Decimal`, and staff-recorded in-person/insurer settlement options.
+- Clinic billing workspace with a priced service catalogue, encounter-linked charge lines and historical price snapshots, reasoned charge voiding before invoicing, one immutable invoice snapshot per encounter, and an attributed partial/full payment receipt ledger for counter or insurer settlement. Online payment processing, tax calculation, credit notes/refunds and accounting reconciliation are not implemented.
 - Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds and read-only invoices, with per-resource search, ordering and pagination.
 - Inpatient admission, bed transfer and discharge pages and API actions. The shared service layer applies database transactions, prevents duplicate active admissions/bed assignments, updates bed occupancy and retains transfer/discharge history. A data migration converts legacy active patient bed assignments to admissions.
 - Daily outpatient queue with per-doctor token numbers, walk-in and scheduled-appointment check-in, guarded call/start/cancel/no-show transitions, and queue audit events.
