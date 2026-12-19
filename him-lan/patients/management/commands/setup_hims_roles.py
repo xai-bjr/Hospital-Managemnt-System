@@ -127,6 +127,11 @@ ROLE_PERMISSIONS = {
         "emergencyvisit": ("view", "add", "transition"),
         "emergencytriageassessment": ("view", "add"),
     },
+    "HIMS ICU": {
+        "patient": ("view",),
+        "admission": ("view",),
+        "icuflowsheetentry": ("view", "add"),
+    },
     "HIMS Radiology": {
         "patient": ("view",),
         "doctor": ("view",),
