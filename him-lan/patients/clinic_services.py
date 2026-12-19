@@ -3,7 +3,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import (
-    AuditEvent, Appointment, ClinicalEncounter, ClinicQueueEntry, Doctor, Patient,
+    AuditEvent, Appointment, ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Doctor, Patient,
 )
 
 
@@ -168,3 +168,27 @@ def sign_clinical_encounter(*, encounter, actor):
             target_status=ClinicQueueEntry.Status.COMPLETED, actor=actor,
         )
     return note
+
+@transaction.atomic
+def create_encounter_addendum(*, encounter, reason, content, actor):
+    """Append a separate, attributed amendment without changing a signed note."""
+    note = ClinicalEncounter.objects.select_for_update().get(pk=encounter.pk)
+    if note.status != ClinicalEncounter.Status.SIGNED:
+        raise ValidationError(
+            {"encounter": "An addendum can only be attached to a signed encounter."}
+        )
+    addendum = ClinicalEncounterAddendum(
+        encounter=note,
+        reason=reason,
+        content=content,
+        authored_by=actor,
+    )
+    addendum.save()
+    _audit(
+        actor,
+        "create",
+        "patients.clinicalencounteraddendum",
+        addendum.pk,
+        {"encounter_id": note.pk},
+    )
+    return addendum
