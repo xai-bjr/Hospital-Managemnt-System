@@ -1985,6 +1985,12 @@ class PatientPortalAccount(models.Model):
     identity_verified_at = models.DateTimeField(default=timezone.now)
     consent_at = models.DateTimeField()
     is_enabled = models.BooleanField(default=True)
+    disabled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_patient_portal_accounts_disabled",
+    )
+    disabled_at = models.DateTimeField(null=True, blank=True)
+    disable_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -2011,6 +2017,10 @@ class PatientPortalAccount(models.Model):
             self.identity_verified_by_id and self.identity_verified_at and self.consent_at
         ):
             errors["is_enabled"] = "An enabled portal account requires verified identity and recorded consent."
+        if not self.is_enabled and not (
+            self.disabled_by_id and self.disabled_at and self.disable_reason.strip()
+        ):
+            errors["is_enabled"] = "Disabled portal accounts require an attributed actor, timestamp, and reason."
         if errors:
             raise ValidationError(errors)
 
