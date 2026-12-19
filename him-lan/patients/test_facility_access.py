@@ -86,3 +86,19 @@ class FacilityScopeTests(TestCase):
         self.assertFalse(revoked.is_active)
         self.assertEqual(revoked.revoked_by, self.admin)
         self.assertEqual(self.ids(self.staff), set())
+
+
+    def test_revoked_scope_is_preserved_and_can_be_reapproved(self):
+        first = grant_staff_facility_scope(
+            user=self.staff, actor=self.admin, branch=self.branch_a
+        )
+        revoke_staff_facility_scope(
+            scope=first, actor=self.admin, reason="Synthetic revocation"
+        )
+        second = grant_staff_facility_scope(
+            user=self.staff, actor=self.admin, branch=self.branch_a
+        )
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertFalse(first.is_active)
+        self.assertTrue(second.is_active)
+        self.assertEqual(self.ids(self.staff), {self.patient_a1.pk, self.patient_a2.pk})
