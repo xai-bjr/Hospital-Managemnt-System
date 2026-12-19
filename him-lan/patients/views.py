@@ -796,6 +796,7 @@ def lab_order_detail(request, pk):
         "order": order,
         "items": items,
         "can_view_results": can_view_results,
+        "can_view_unverified_results": request.user.has_perm("patients.change_laborderitem"),
         "can_manage_samples": request.user.has_perm("patients.change_laborderitem"),
         "can_verify_results": request.user.has_perm("patients.verify_laborderitem"),
         "can_cancel_order": request.user.has_perm("patients.cancel_laborder"),
