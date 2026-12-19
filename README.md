@@ -278,3 +278,8 @@ See [LICENSE](LICENSE).
 ## Pharmacy workflow status
 
 A separate prototype pharmacy workflow is available on the development branch. It supports a medicine catalogue, expiry-dated batches, auditable stock receipts/adjustments, clinician-authored prescription drafts, recorded allergy-review attestation, signed prescriptions, FEFO dispensing, and append-only administration events. It does **not** provide clinical decision support, allergy/interaction checking, dose validation, controlled-drug controls, barcode verification, or a validated eMAR. See [PHARMACY_WORKFLOW_GUIDE.md](PHARMACY_WORKFLOW_GUIDE.md). Use synthetic records only.
+
+
+## Manual radiology workflow status
+
+The development branch includes manual imaging orders, local accession tracking, scheduling/start/performed transitions, report drafts, submission and independent second-person verification. This is not PACS or DICOM integration: no image files, modality worklist, image transfer, viewer, voice dictation or external imaging provider is connected. See [RADIOLOGY_WORKFLOW_GUIDE.md](RADIOLOGY_WORKFLOW_GUIDE.md). Use synthetic records only.
