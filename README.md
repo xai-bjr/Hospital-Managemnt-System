@@ -4,7 +4,7 @@ A Django-based educational and development prototype for basic hospital administ
 
 **Project website:** <https://xai-bjr.github.io/Hospital-Managemnt-System/>
 
-The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. The full product delivery sequence is tracked in [ROADMAP_FULL_HIMS.md](ROADMAP_FULL_HIMS.md), and the target LAN/remote deployment topology is documented in [DEPLOYMENT_LAN_REMOTE.md](DEPLOYMENT_LAN_REMOTE.md). The current clinic front-desk and OPD workflow is documented in [CLINIC_OPD_GUIDE.md](CLINIC_OPD_GUIDE.md). The clinic charge, invoice and receipt workflow is documented in [CLINIC_BILLING_GUIDE.md](CLINIC_BILLING_GUIDE.md). The manual laboratory order, sample and result workflow is documented in [LABORATORY_GUIDE.md](LABORATORY_GUIDE.md). [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
+The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. The full product delivery sequence is tracked in [ROADMAP_FULL_HIMS.md](ROADMAP_FULL_HIMS.md), and the target LAN/remote deployment topology is documented in [DEPLOYMENT_LAN_REMOTE.md](DEPLOYMENT_LAN_REMOTE.md). The current clinic front-desk and OPD workflow is documented in [CLINIC_OPD_GUIDE.md](CLINIC_OPD_GUIDE.md). The clinic charge, invoice and receipt workflow is documented in [CLINIC_BILLING_GUIDE.md](CLINIC_BILLING_GUIDE.md). The manual laboratory order, sample and result workflow is documented in [LABORATORY_GUIDE.md](LABORATORY_GUIDE.md). The inpatient nursing station and observation workflow is documented in [NURSING_WORKFLOW_GUIDE.md](NURSING_WORKFLOW_GUIDE.md). [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
 
 ## Current implemented prototype scope
 
@@ -20,6 +20,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Clinic billing workspace with a priced service catalogue, encounter-linked charge lines and historical price snapshots, reasoned charge voiding before invoicing, one immutable invoice snapshot per encounter, and an attributed partial/full payment receipt ledger for counter or insurer settlement. Online payment processing, tax calculation, credit notes/refunds and accounting reconciliation are not implemented.
 - Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds and read-only invoices, with per-resource search, ordering and pagination.
 - Inpatient admission, bed transfer and discharge pages and API actions. The shared service layer applies database transactions, prevents duplicate active admissions/bed assignments, updates bed occupancy and retains transfer/discharge history. A data migration converts legacy active patient bed assignments to admissions.
+- Nursing station for active admissions with staff-entered, timestamped observation records (temperature, pulse, respiratory rate, blood pressure, oxygen saturation, pain score and notes). Records are attributed to the staff member, application-immutable, read-only in Django Admin and available through create/list REST endpoints. No interpretation, thresholds, clinical alerts, medication administration or treatment recommendations.
 - Daily outpatient queue with per-doctor token numbers, walk-in and scheduled-appointment check-in, guarded call/start/cancel/no-show transitions, and queue audit events.
 - Clinician-authored outpatient encounter notes with draft/sign workflow, assessment and plan required for signing, signed-record read-only behavior, follow-up fields, queue completion after signature, and separate attributed append-only addenda that never overwrite the signed note.
 - General non-drug supplies inventory with a catalogue, batch/lot and expiry tracking, low-stock indicators, receive/issue/adjustment ledger service, non-negative stock guard and a dedicated HIMS Stores role. This is not a pharmacy or medication-management system.
@@ -31,7 +32,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 
 ## Important access-control boundary
 
-Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Six optional groups are created by the role setup command:
+Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Seven optional groups are created by the role setup command:
 
 | Group | Intended scope |
 |---|---|
@@ -40,16 +41,17 @@ Patient and appointment pages require authentication **and** the appropriate Dja
 | HIMS Clinicians | Patient and admission read access, vital-sign entry and appointment read access |
 | HIMS Billing | Patient read access, encounter charges, invoices and counter/insurer receipts |
 | HIMS Laboratory | Patient read access, laboratory order visibility, sample/result workflow and independent verification |
+| HIMS Nursing | Patient and admission read access, plus recording and viewing inpatient nursing observations |
 | HIMS Stores | General supply catalogue, batch and stock movement operations |
 
-The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
+The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. `HIMS Nursing` is restricted to observation recording and viewing for active admissions. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
 
 ## Not implemented / intentionally disabled
 
 - No automated diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support. The outpatient encounter form only stores clinician-entered documentation; it does not generate clinical advice. Signed-note addenda are separately attributed and append-only in the application, but do not replace formal clinical governance or tamper-proof audit storage.
 - No real patient processing or approved clinical workflow.
 - No national registry connector, live laboratory analyzer, PACS/DICOM, telemedicine, messaging, HL7 or FHIR provider integration.
-- No nursing dashboard, medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
+- No electronic medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, fluid-balance charts, nursing task assignment, ICU flowsheets, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
 - No patient mobile application, patient-facing API, reminder delivery, family portal or online payments.
 - No online card, wallet, UPI, EMI or gateway processing. Only staff-recorded settlement after in-person cash, card-terminal or cheque transactions, or insurer settlement. Never enter card numbers, CVV values, PINs or wallet credentials.
 - Scan uploads are disabled in the web form and Django Admin. A legacy model field remains for compatibility but is not a safe upload/download workflow.
