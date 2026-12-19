@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from .middleware import audit_context, current_audit_context
 from .models import (
-    Admission, Medication, MedicationAdministration, MedicationBatch,
+    Admission, MedicationAdministration, MedicationBatch,
     MedicationPrescription, MedicationPrescriptionItem, MedicationStockMovement,
 )
 
