@@ -1,3 +1,4 @@
+from .facility_access import FacilityScopedQuerysetMixin
 from rest_framework import status, viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -7,7 +8,7 @@ from .models import AuditEvent, NursingObservation
 from .nursing_api_serializers import NursingObservationSerializer
 
 
-class NursingObservationViewSet(viewsets.ModelViewSet):
+class NursingObservationViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     queryset = NursingObservation.objects.select_related(
         "admission", "admission__patient", "recorded_by"
