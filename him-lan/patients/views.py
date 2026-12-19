@@ -29,7 +29,7 @@ from .forms import (
 )
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
-    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, InvoicePayment, Patient,
+    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, Patient,
     StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
