@@ -128,6 +128,13 @@ def surgical_case_detail(request, pk):
     return render(request, "patients/theatre_case_detail.html", {
         "case": case,
         "events": case.events.all(),
+        "checklist_rows": (
+            ("Patient identity", case.patient_identity_confirmed),
+            ("Consent review", case.consent_record_reviewed),
+            ("Procedure and site", case.procedure_and_site_confirmed),
+            ("Anaesthesia review", case.anaesthesia_review_recorded),
+            ("Blood plan review", case.blood_plan_reviewed),
+        ),
         "checklist_form": checklist_form,
         "transition_form": transition_form,
     })
