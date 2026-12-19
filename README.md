@@ -4,7 +4,7 @@ A Django-based educational and development prototype for basic hospital administ
 
 **Project website:** <https://xai-bjr.github.io/Hospital-Managemnt-System/>
 
-The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
+The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. The full product delivery sequence is tracked in [ROADMAP_FULL_HIMS.md](ROADMAP_FULL_HIMS.md), and the target LAN/remote deployment topology is documented in [DEPLOYMENT_LAN_REMOTE.md](DEPLOYMENT_LAN_REMOTE.md). The current clinic front-desk and OPD workflow is documented in [CLINIC_OPD_GUIDE.md](CLINIC_OPD_GUIDE.md). The clinic charge, invoice and receipt workflow is documented in [CLINIC_BILLING_GUIDE.md](CLINIC_BILLING_GUIDE.md). The manual laboratory order, sample and result workflow is documented in [LABORATORY_GUIDE.md](LABORATORY_GUIDE.md). The inpatient nursing station and observation workflow is documented in [NURSING_WORKFLOW_GUIDE.md](NURSING_WORKFLOW_GUIDE.md). The clinician referral coordination and hand-off workflow is documented in [REFERRAL_GUIDE.md](REFERRAL_GUIDE.md). The limited patient portal and staff-verified account-linking workflow is documented in [PATIENT_PORTAL_GUIDE.md](PATIENT_PORTAL_GUIDE.md). [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
 
 ## Current implemented prototype scope
 
@@ -14,13 +14,19 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Patient registration, search, pagination, editing and soft deactivation.
 - Unique local `HIM-...` health IDs and a basic duplicate warning using name, date of birth and contact number when all are supplied. This is not a national or cross-hospital identity service.
 - Soft deactivation releases an assigned bed and retains linked appointments, vital-sign entries and invoices.
-- Appointment listing and scheduling with exact doctor/timestamp conflict validation in forms, serializers and a database constraint.
+- Appointment listing and scheduling with configurable slot durations (5–240 minutes), overlapping-slot validation in forms and API serializers, transactional per-doctor scheduling, and a database constraint for exact duplicate starts.
 - Department, doctor, ward and bed administration through Django Admin, including bed uniqueness, one-to-one assignments and bed occupancy synchronization.
 - Manually entered vital-sign records in Django Admin. No device capture or clinical interpretation.
-- Basic invoice line items using `Decimal`, and staff-recorded in-person/insurer settlement options.
-- Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds and read-only invoices, with per-resource search, ordering and pagination.
+- Clinic billing workspace with a priced service catalogue, encounter-linked charge lines and historical price snapshots, reasoned charge voiding before invoicing, one immutable invoice snapshot per encounter, and an attributed partial/full payment receipt ledger for counter or insurer settlement. Online payment processing, tax calculation, credit notes/refunds and accounting reconciliation are not implemented.
+- Versioned, staff-permission-protected REST endpoints for patients, appointments, admissions, vital signs, departments, doctors, wards, beds, read-only invoices, clinic queue, clinical encounters and read/create-only nursing observations, and referral coordination with attributed status transitions. Billing and laboratory workflows remain staff-interface workflows; their external provider APIs are not connected.
 - Inpatient admission, bed transfer and discharge pages and API actions. The shared service layer applies database transactions, prevents duplicate active admissions/bed assignments, updates bed occupancy and retains transfer/discharge history. A data migration converts legacy active patient bed assignments to admissions.
+- Nursing station for active admissions with staff-entered, timestamped observation records (temperature, pulse, respiratory rate, blood pressure, oxygen saturation, pain score and notes). Records are attributed to the staff member, application-immutable, read-only in Django Admin and available through create/list REST endpoints. No interpretation, thresholds, clinical alerts, medication administration or treatment recommendations.
+- Daily outpatient queue with per-doctor token numbers, walk-in and scheduled-appointment check-in, guarded call/start/cancel/no-show transitions, and queue audit events.
+- Staff-verified patient portal accounts: one non-staff login is linked by staff to exactly one active patient after recording identity verification and consent. The portal exposes only that patient's appointment list and self-service appointment requests; no self-registration or clinical chart access is included.
+- Clinician-authored referral coordination: draft referrals linked to patient records and optional signed encounters, destination specialty/facility, referring/referred clinicians, reason and summary, transactional sent/accepted/completed/cancelled transitions, required cancellation explanations, and immutable attributed hand-off history. This does not select destinations, determine urgency or transmit referrals to external providers.
+- Clinician-authored outpatient encounter notes with draft/sign workflow, assessment and plan required for signing, signed-record read-only behavior, follow-up fields, queue completion after signature, and separate attributed append-only addenda that never overwrite the signed note.
 - General non-drug supplies inventory with a catalogue, batch/lot and expiry tracking, low-stock indicators, receive/issue/adjustment ledger service, non-negative stock guard and a dedicated HIMS Stores role. This is not a pharmacy or medication-management system.
+- Manual laboratory workflow with an active test catalogue, patient/encounter-linked orders, accession numbers, specimen collection, processing, staff-entered results and independent second-person verification. No analyzer integration, automated interpretation or critical-result alerting is included.
 - Repeatable synthetic demo-data command (`python manage.py load_hims_demo_data`) and Windows PowerShell setup, run and test scripts for local device testing.
 - Application-level access/change events for selected patient, appointment, vital-sign, invoice and stock movement writes, plus protected-page/API reads. Audit events and stock movement history are read-only through Django Admin.
 - Public liveness/readiness endpoints, SQLite and PostgreSQL database configuration, CI tests and local Docker development configuration.
@@ -28,25 +34,27 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 
 ## Important access-control boundary
 
-Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Five optional groups are created by the role setup command:
+Patient and appointment pages require authentication **and** the appropriate Django model permission. The API uses the same explicit model-permission approach. Seven optional groups are created by the role setup command:
 
 | Group | Intended scope |
 |---|---|
 | HIMS Administrators | Administrative access to the application models and audit-event viewing |
-| HIMS Front Desk | Patient registration/deactivation, appointments, admission/transfer/discharge and basic reference records |
-| HIMS Clinicians | Patient and admission read access, vital-sign entry and appointment read access |
-| HIMS Billing | Patient read access and invoice management |
+| HIMS Front Desk | Patient registration/deactivation, appointments, admission/transfer/discharge, referral visibility and basic reference records |
+| HIMS Clinicians | Patient and admission read access, vital-sign entry, appointment read access, clinical encounters and referral coordination |
+| HIMS Billing | Patient read access, encounter charges, invoices and counter/insurer receipts |
+| HIMS Laboratory | Patient read access, laboratory order visibility, sample/result workflow and independent verification |
+| HIMS Nursing | Patient and admission read access, plus recording and viewing inpatient nursing observations |
 | HIMS Stores | General supply catalogue, batch and stock movement operations |
 
-The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
+The command creates/updates groups but does **not** create users, set users as staff, or assign groups. An administrator must assign groups deliberately. `HIMS Stores` is intended for general supply catalogue, batch and stock movement operations. `HIMS Nursing` is restricted to observation recording and viewing for active admissions. These are model-level permissions, not row-level access rules: department, branch, organization and individual-patient scoping are not implemented.
 
 ## Not implemented / intentionally disabled
 
-- No diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support.
+- No automated diagnosis, treatment recommendation, triage scoring, prescribing, medication interaction decisions or clinical decision support. The outpatient encounter form only stores clinician-entered documentation; it does not generate clinical advice. Signed-note addenda are separately attributed and append-only in the application, but do not replace formal clinical governance or tamper-proof audit storage.
 - No real patient processing or approved clinical workflow.
 - No national registry connector, live laboratory analyzer, PACS/DICOM, telemedicine, messaging, HL7 or FHIR provider integration.
-- No nursing dashboard, medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
-- No patient mobile application, patient-facing API, reminder delivery, family portal or online payments.
+- No electronic medication administration record, e-prescribing, medication catalogue, pharmacy dispensing/FEFO, fluid-balance charts, nursing task assignment, ICU flowsheets, OT, emergency triage or blood-bank system. The inventory module handles general non-drug supplies only. The ADT workflow is an administrative prototype and is not clinically validated.
+- No patient mobile application, patient-facing API, reminder delivery, family portal or online payments. A limited web portal prototype only displays the linked patient's appointments and permits staff-reviewed appointment requests.
 - No online card, wallet, UPI, EMI or gateway processing. Only staff-recorded settlement after in-person cash, card-terminal or cheque transactions, or insurer settlement. Never enter card numbers, CVV values, PINs or wallet credentials.
 - Scan uploads are disabled in the web form and Django Admin. A legacy model field remains for compatibility but is not a safe upload/download workflow.
 - The old empty WebGL and discharge-template placeholders and unused Channels wiring have been removed.
@@ -265,3 +273,13 @@ Work on focused branches, add tests and update the feature-status catalogue when
 ## License
 
 See [LICENSE](LICENSE).
+
+
+## Pharmacy workflow status
+
+A separate prototype pharmacy workflow is available on the development branch. It supports a medicine catalogue, expiry-dated batches, auditable stock receipts/adjustments, clinician-authored prescription drafts, recorded allergy-review attestation, signed prescriptions, FEFO dispensing, and append-only administration events. It does **not** provide clinical decision support, allergy/interaction checking, dose validation, controlled-drug controls, barcode verification, or a validated eMAR. See [PHARMACY_WORKFLOW_GUIDE.md](PHARMACY_WORKFLOW_GUIDE.md). Use synthetic records only.
+
+
+## Manual radiology workflow status
+
+The development branch includes manual imaging orders, local accession tracking, scheduling/start/performed transitions, report drafts, submission and independent second-person verification. This is not PACS or DICOM integration: no image files, modality worklist, image transfer, viewer, voice dictation or external imaging provider is connected. See [RADIOLOGY_WORKFLOW_GUIDE.md](RADIOLOGY_WORKFLOW_GUIDE.md). Use synthetic records only.

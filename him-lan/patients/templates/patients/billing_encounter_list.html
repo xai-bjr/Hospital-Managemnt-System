@@ -1,0 +1,22 @@
+{% extends 'patients/base.html' %}
+{% block title %}Encounter billing list | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a class="text-decoration-none" href="{% url 'billing_dashboard' %}">← Billing workspace</a><h1 class="h3 mt-2 mb-1">Encounter billing</h1><p class="text-muted mb-0">Select a patient encounter to add or review service charges. Clinical notes are not shown.</p></div>
+<div class="alert alert-info">Only patient and encounter identifiers are displayed in this billing view.</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>Date</th><th>Patient</th><th>Doctor</th><th>Charges</th><th>Invoice</th><th></th></tr></thead>
+<tbody>
+{% for encounter in encounters %}
+  <tr>
+    <td>{{ encounter.created_at|date:"d M Y H:i" }}</td>
+    <td>{{ encounter.patient.first_name }} {{ encounter.patient.last_name }}<div class="small text-muted">{{ encounter.patient.health_id }}</div></td>
+    <td>Dr. {{ encounter.doctor.first_name }} {{ encounter.doctor.last_name }}</td>
+    <td>{{ encounter.charge_count }}</td>
+    <td>{% if encounter.billing_invoice_id %}#{{ encounter.billing_invoice_id }}{% else %}Not generated{% endif %}</td>
+    <td><a class="btn btn-sm btn-outline-primary" href="{% url 'encounter_billing' encounter.pk %}">Billing details</a></td>
+  </tr>
+{% empty %}
+  <tr><td colspan="6" class="text-center text-muted py-5">No encounter records exist yet.</td></tr>
+{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

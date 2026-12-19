@@ -1,0 +1,11 @@
+{% extends 'patients/base.html' %}
+{% block title %}Service catalogue | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a class="text-decoration-none" href="{% url 'billing_dashboard' %}">← Billing workspace</a><h1 class="h3 mt-2 mb-1">Service catalogue</h1><p class="text-muted mb-0">Active services and their current default prices.</p></div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>Code</th><th>Service</th><th>Category</th><th>Description</th><th>Current default price</th></tr></thead>
+<tbody>{% for item in items %}
+<tr><td>{{ item.item_code }}</td><td>{{ item.name }}</td><td>{{ item.get_category_display }}</td><td>{{ item.description|default:"—" }}</td><td>{{ item.default_price }} {{ item.currency_code }}</td></tr>
+{% empty %}<tr><td colspan="5" class="text-center text-muted py-5">No active catalogue items. An administrator or billing manager can add them in staff administration.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

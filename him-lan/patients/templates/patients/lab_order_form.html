@@ -1,0 +1,19 @@
+{% extends 'patients/base.html' %}
+{% block title %}New laboratory order | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a class="text-decoration-none" href="{% url 'lab_order_list' %}">← Laboratory</a><h1 class="h3 mt-2 mb-1">Create laboratory order</h1><p class="text-muted mb-0">Select the patient, ordering doctor and required tests.</p></div>
+<div class="alert alert-warning">Only order tests under an authorised clinical workflow. This form does not determine which tests a patient needs.</div>
+<div class="card"><div class="card-body p-4">
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+      {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+      {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </div>
+  {% endfor %}
+  <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Create order</button><a class="btn btn-outline-secondary" href="{% url 'lab_order_list' %}">Cancel</a></div>
+</form>
+</div></div>
+{% endblock %}

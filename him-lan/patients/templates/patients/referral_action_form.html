@@ -1,0 +1,24 @@
+{% extends 'patients/base.html' %}
+{% block title %}Update referral | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <a class="text-decoration-none" href="{% url 'referral_detail' referral.pk %}">← Back to referral</a>
+  <h1 class="h3 mt-2 mb-1">{{ action|title }} referral #{{ referral.pk }}</h1>
+  <p class="text-muted mb-0">{{ referral.patient.first_name }} {{ referral.patient.last_name }} · {{ referral.destination_specialty }}</p>
+</div>
+<div class="card"><div class="card-body p-4">
+  <p>Current status: <strong>{{ referral.status }}</strong>. New status: <strong>{{ target_status }}</strong>.</p>
+  <form method="post" action="{% url 'referral_action' referral.pk action %}">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ form.notes.id_for_label }}">Handover note / reason</label>
+      {{ form.notes }}
+      {% for error in form.notes.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+      <div class="form-text">A cancellation requires an explanation. Other transition notes are optional.</div>
+    </div>
+    <button class="btn btn-primary" type="submit">Confirm status update</button>
+    <a class="btn btn-outline-secondary" href="{% url 'referral_detail' referral.pk %}">Cancel</a>
+  </form>
+</div></div>
+{% endblock %}

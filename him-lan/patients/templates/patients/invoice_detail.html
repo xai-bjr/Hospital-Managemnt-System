@@ -1,0 +1,51 @@
+{% extends 'patients/base.html' %}
+{% block title %}Invoice #{{ invoice.pk }} | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a class="text-decoration-none" href="{% url 'billing_dashboard' %}">← Billing workspace</a><h1 class="h3 mt-2 mb-1">Invoice #{{ invoice.pk }}</h1><p class="text-muted mb-0">{{ invoice.date_issued|date:"d M Y H:i" }} · {{ invoice.patient.first_name }} {{ invoice.patient.last_name }} · {{ invoice.patient.health_id }}</p></div>
+<div class="alert alert-warning">Staff-recorded payments only. Do not store card numbers, CVV, PINs or online payment credentials.</div>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card card-body"><span class="small text-muted">Invoice total</span><strong class="h4 mb-0">{{ invoice.total_amount }} {{ invoice.currency_code }}</strong></div></div>
+  <div class="col-md-4"><div class="card card-body"><span class="small text-muted">Payments received</span><strong class="h4 mb-0">{{ paid_amount }} {{ invoice.currency_code }}</strong></div></div>
+  <div class="col-md-4"><div class="card card-body"><span class="small text-muted">Balance due</span><strong class="h4 mb-0">{{ balance_due }} {{ invoice.currency_code }}</strong></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-7">
+    <section class="card mb-3">
+      <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Invoice lines</h2></div>
+      <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>Description</th><th class="text-end">Amount</th></tr></thead>
+        <tbody>{% for item in invoice.items.all %}<tr><td>{{ item.description }}</td><td class="text-end">{{ item.cost }} {{ invoice.currency_code }}</td></tr>{% empty %}<tr><td colspan="2" class="text-center text-muted py-4">No invoice lines.</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><th>Total</th><th class="text-end">{{ invoice.total_amount }} {{ invoice.currency_code }}</th></tr></tfoot>
+      </table></div>
+    </section>
+    <section class="card">
+      <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Payment receipts</h2></div>
+      <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>Receipt</th><th>Date</th><th>Method</th><th>Reference</th><th class="text-end">Amount</th></tr></thead>
+        <tbody>{% for payment in payments %}<tr><td>#{{ payment.pk }}</td><td>{{ payment.received_at|date:"d M Y H:i" }}</td><td>{{ payment.get_payment_method_display }}</td><td>{{ payment.reference|default:"—" }}</td><td class="text-end">{{ payment.amount }} {{ invoice.currency_code }}</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No payment receipts recorded.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+  </div>
+  <div class="col-xl-5">
+    {% if can_record_payment and balance_due > 0 %}
+      <section class="card">
+        <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Record payment</h2></div>
+        <div class="card-body">
+          <p class="small text-muted">Outstanding: <strong>{{ balance_due }} {{ invoice.currency_code }}</strong>. Partial payments are supported; overpayments are rejected.</p>
+          <form method="post" action="{% url 'invoice_payment_add' invoice.pk %}">{% csrf_token %}
+            {% for field in payment_form %}
+              <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+            {% endfor %}
+            <button class="btn btn-success w-100" type="submit">Record receipt</button>
+          </form>
+        </div>
+      </section>
+    {% elif invoice.is_paid %}
+      <div class="alert alert-success">This invoice is fully paid.</div>
+    {% else %}
+      <div class="alert alert-secondary">You do not have permission to record invoice payments.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

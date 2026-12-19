@@ -1,0 +1,57 @@
+{% extends 'patients/base.html' %}
+{% block title %}Clinic queue | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Outpatient clinic queue</h1><p class="text-muted mb-0">Daily check-in and patient-flow board.</p></div>
+  {% if perms.patients.add_clinicqueueentry %}<a class="btn btn-primary" href="{% url 'clinic_check_in' %}">Check in patient</a>{% endif %}
+</div>
+<div class="alert alert-warning">Development workflow only. Use synthetic records; this is not a clinically validated queue or triage tool.</div>
+<form method="get" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label" for="queue-date">Queue date</label><input class="form-control" type="date" id="queue-date" name="date" value="{{ selected_date|date:'Y-m-d' }}"></div>
+    <div class="col-md-5"><label class="form-label" for="queue-doctor">Doctor</label><select class="form-select" id="queue-doctor" name="doctor"><option value="">All available doctors</option>{% for doctor in doctors %}<option value="{{ doctor.pk }}" {% if selected_doctor == doctor.pk|stringformat:"s" %}selected{% endif %}>Dr. {{ doctor.first_name }} {{ doctor.last_name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><button class="btn btn-outline-primary w-100" type="submit">Apply filters</button></div>
+  </div>
+</form>
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card card-body"><span class="text-muted small">Waiting</span><strong class="display-6">{{ waiting_count }}</strong></div></div>
+  <div class="col-md-4"><div class="card card-body"><span class="text-muted small">Called</span><strong class="display-6">{{ called_count }}</strong></div></div>
+  <div class="col-md-4"><div class="card card-body"><span class="text-muted small">In consultation</span><strong class="display-6">{{ consulting_count }}</strong></div></div>
+</div>
+<section class="card">
+  <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Queue for {{ selected_date|date:"l, d M Y" }}</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Token</th><th>Patient</th><th>Doctor</th><th>Reason</th><th>Arrived</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for entry in entries %}
+        <tr>
+          <td><span class="badge text-bg-primary fs-6">{{ entry.queue_number }}</span></td>
+          <td><strong>{{ entry.patient.first_name }} {{ entry.patient.last_name }}</strong><div class="small text-muted">{{ entry.patient.health_id }}</div></td>
+          <td>Dr. {{ entry.doctor.first_name }} {{ entry.doctor.last_name }}</td>
+          <td>{{ entry.reason|default:"—" }}</td>
+          <td>{{ entry.arrived_at|date:"H:i" }}</td>
+          <td>{{ entry.get_status_display }}</td>
+          <td class="text-nowrap">
+            {% if perms.patients.change_clinicqueueentry %}
+              {% if entry.status == "Waiting" %}
+                <form class="d-inline" method="post" action="{% url 'clinic_queue_action' entry.pk 'call' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Call</button></form>
+                <form class="d-inline" method="post" action="{% url 'clinic_queue_action' entry.pk 'cancel' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Cancel</button></form>
+                <form class="d-inline" method="post" action="{% url 'clinic_queue_action' entry.pk 'no-show' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">No-show</button></form>
+              {% elif entry.status == "Called" %}
+                <form class="d-inline" method="post" action="{% url 'clinic_queue_action' entry.pk 'start' %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Start consultation</button></form>
+                <form class="d-inline" method="post" action="{% url 'clinic_queue_action' entry.pk 'cancel' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Cancel</button></form>
+              {% elif entry.status == "In consultation" %}
+                <a class="btn btn-sm btn-primary" href="{% url 'encounter_edit' entry.clinical_encounter.pk %}">Open encounter</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-5">No queue tickets for this date and filter.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

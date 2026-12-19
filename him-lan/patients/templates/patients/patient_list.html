@@ -25,7 +25,9 @@
           <td>{{ patient.contact_number|default:"Not provided" }}</td>
           <td>{{ patient.assigned_bed|default:"Unassigned" }}</td>
           <td class="text-nowrap">
+            <a href="{% url 'patient_detail' patient.pk %}" class="btn btn-sm btn-outline-primary">View chart</a>
             {% if perms.patients.change_patient %}<a href="{% url 'patient_edit' patient.pk %}" class="btn btn-sm btn-outline-primary">Edit</a>{% endif %}
+            {% if perms.patients.view_clinicalencounter %}<a href="{% url 'patient_encounters' patient.pk %}" class="btn btn-sm btn-outline-secondary">Encounter history</a>{% endif %}
             {% if perms.patients.deactivate_patient %}<a href="{% url 'patient_delete' patient.pk %}" class="btn btn-sm btn-outline-danger">Deactivate</a>{% endif %}
           </td>
         </tr>

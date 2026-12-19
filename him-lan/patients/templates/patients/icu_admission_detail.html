@@ -1,0 +1,11 @@
+{% extends 'patients/base.html' %}
+{% block title %}ICU admission #{{ admission.pk }} | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4"><div><a href="{% url 'icu_station' %}" class="text-decoration-none">← ICU station</a><h1 class="h3 mt-2 mb-1">ICU flowsheet · Admission #{{ admission.pk }}</h1><p class="text-muted mb-0">{{ admission.patient.health_id }} · {{ admission.patient.first_name }} {{ admission.patient.last_name }} · {{ admission.ward.name }} / {{ admission.bed.bed_number }}</p></div>{% if can_add %}<a class="btn btn-primary" href="{% url 'icu_flowsheet_add' admission.pk %}">Record entry</a>{% endif %}</div>
+<div class="alert alert-warning">Entries are staff-entered and append-only. The system does not interpret readings, calculate clinical scores or recommend actions.</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Time</th><th>Parameter</th><th>Numeric value</th><th>Text value</th><th>Unit</th><th>Note</th><th>Recorded by</th></tr></thead><tbody>
+{% for entry in entries %}<tr><td class="text-nowrap">{{ entry.recorded_at|date:"d M Y H:i" }}</td><td>{{ entry.get_parameter_display }}</td><td>{{ entry.numeric_value|default:"—" }}</td><td>{{ entry.text_value|default:"—" }}</td><td>{{ entry.unit|default:"—" }}</td><td>{{ entry.note|default:"—"|linebreaksbr }}</td><td>{{ entry.recorded_by }}</td></tr>
+{% empty %}<tr><td colspan="7" class="text-center text-muted py-5">No flowsheet entries have been recorded for this admission.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if page_obj.has_other_pages %}<nav class="mt-3" aria-label="Flowsheet pages"><ul class="pagination">{% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>{% endif %}<li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>{% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>{% endif %}</ul></nav>{% endif %}
+{% endblock %}
