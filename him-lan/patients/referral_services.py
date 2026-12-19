@@ -64,6 +64,7 @@ def transition_referral(*, referral, target_status, actor, notes=""):
     elif target_status == Referral.Status.CANCELLED:
         locked.cancelled_at = now
 
+    locked._allow_status_transition = True
     locked.full_clean()
     locked.save(update_fields=(
         "status",
