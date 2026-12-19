@@ -14,7 +14,8 @@ from .forms import AppointmentForm, PatientForm
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
-    Invoice, InvoiceItem, LabOrder, LabOrderItem, LabTestCatalog, NursingObservation, Patient,
+    Invoice, InvoiceItem, LabOrder, LabOrderItem, LabTestCatalog, NursingObservation,
+    Patient, Referral, ReferralEvent,
     StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
@@ -32,6 +33,7 @@ PATIENT_PERMISSIONS = (
     "view_clinicalencounter", "add_clinicalencounter", "change_clinicalencounter",
     "add_clinicalencounteraddendum",
     "view_nursingobservation", "add_nursingobservation",
+    "view_referral", "add_referral", "change_referral", "view_referralevent",
     "view_billingcatalogitem", "add_billingcatalogitem", "change_billingcatalogitem",
     "view_encountercharge", "add_encountercharge", "change_encountercharge",
     "add_invoice", "view_invoiceitem", "view_invoicepayment", "add_invoicepayment",
@@ -160,6 +162,320 @@ class PatientWorkflowTests(StaffTestCase):
         self.assertEqual(response.status_code, 200)
         patient.refresh_from_db()
         self.assertTrue(patient.is_active)
+
+
+class ReferralCoordinationTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Referral",
+            last_name="Synthetic Patient",
+        )
+        self.other_patient = Patient.objects.create(
+            first_name="Other",
+            last_name="Synthetic Patient",
+        )
+        department = Department.objects.create(name="Referral Test Clinic")
+        self.referring_doctor = Doctor.objects.create(
+            first_name="Alex",
+            last_name="Referrer",
+            department=department,
+            specialization="General practice",
+            phone="03000000101",
+            is_available=True,
+        )
+        self.receiving_doctor = Doctor.objects.create(
+            first_name="Sam",
+            last_name="Receiver",
+            department=department,
+            specialization="Cardiology",
+            phone="03000000102",
+            is_available=True,
+        )
+
+    def create_referral(self):
+        from .referral_services import create_referral
+
+        return create_referral(
+            cleaned_data={
+                "patient": self.patient,
+                "encounter": None,
+                "referring_doctor": self.referring_doctor,
+                "referred_to_doctor": self.receiving_doctor,
+                "destination_specialty": "Cardiology",
+                "destination_facility": "Synthetic Specialist Centre",
+                "referral_reason": "Clinician-entered synthetic referral reason.",
+                "clinical_summary": "Synthetic summary for workflow testing.",
+                "external_reference": "SYN-REF-001",
+            },
+            actor=self.staff,
+        )
+
+    def test_create_referral_creates_draft_event_and_audit(self):
+        referral = self.create_referral()
+        self.assertEqual(referral.status, Referral.Status.DRAFT)
+        self.assertEqual(referral.created_by, self.staff)
+        self.assertEqual(referral.patient, self.patient)
+        self.assertEqual(referral.events.count(), 1)
+        self.assertEqual(
+            referral.events.first().event_type,
+            ReferralEvent.EventType.CREATED,
+        )
+        self.assertTrue(AuditEvent.objects.filter(
+            actor=self.staff,
+            action="create",
+            model_label="patients.referral",
+            object_pk=str(referral.pk),
+        ).exists())
+
+    def test_referral_handoff_lifecycle_retains_each_event(self):
+        from .referral_services import transition_referral
+
+        referral = self.create_referral()
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.SENT,
+            actor=self.staff,
+            notes="Synthetic sent hand-off.",
+        )
+        self.assertIsNotNone(referral.sent_at)
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.ACCEPTED,
+            actor=self.staff,
+            notes="Synthetic receiving service acknowledgement.",
+        )
+        self.assertIsNotNone(referral.accepted_at)
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.COMPLETED,
+            actor=self.staff,
+            notes="Synthetic referral completed.",
+        )
+        self.assertIsNotNone(referral.completed_at)
+        self.assertEqual(referral.status, Referral.Status.COMPLETED)
+        self.assertEqual(referral.events.count(), 4)
+        self.assertEqual(
+            list(referral.events.values_list("event_type", flat=True)),
+            [
+                ReferralEvent.EventType.CREATED,
+                ReferralEvent.EventType.SENT,
+                ReferralEvent.EventType.ACCEPTED,
+                ReferralEvent.EventType.COMPLETED,
+            ],
+        )
+
+    def test_invalid_referral_transition_is_rejected(self):
+        from .referral_services import transition_referral
+
+        referral = self.create_referral()
+        with self.assertRaises(ValidationError):
+            transition_referral(
+                referral=referral,
+                target_status=Referral.Status.ACCEPTED,
+                actor=self.staff,
+            )
+        referral.refresh_from_db()
+        self.assertEqual(referral.status, Referral.Status.DRAFT)
+        self.assertEqual(referral.events.count(), 1)
+
+    def test_cancellation_requires_reason_and_is_terminal(self):
+        from .referral_services import transition_referral
+
+        referral = self.create_referral()
+        with self.assertRaises(ValidationError):
+            transition_referral(
+                referral=referral,
+                target_status=Referral.Status.CANCELLED,
+                actor=self.staff,
+                notes="",
+            )
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.CANCELLED,
+            actor=self.staff,
+            notes="Synthetic cancellation reason.",
+        )
+        self.assertIsNotNone(referral.cancelled_at)
+        with self.assertRaises(ValidationError):
+            transition_referral(
+                referral=referral,
+                target_status=Referral.Status.SENT,
+                actor=self.staff,
+            )
+        self.assertEqual(referral.events.count(), 2)
+
+    def test_referral_rejects_encounter_for_a_different_patient(self):
+        encounter = ClinicalEncounter.objects.create(
+            patient=self.other_patient,
+            doctor=self.referring_doctor,
+            status=ClinicalEncounter.Status.SIGNED,
+            assessment="Synthetic encounter assessment",
+            plan="Synthetic encounter plan",
+            authored_by=self.staff,
+            signed_by=self.staff,
+            signed_at=timezone.now(),
+        )
+        from .referral_services import create_referral
+
+        with self.assertRaises(ValidationError):
+            create_referral(
+                cleaned_data={
+                    "patient": self.patient,
+                    "encounter": encounter,
+                    "referring_doctor": self.referring_doctor,
+                    "destination_specialty": "Cardiology",
+                    "referral_reason": "Synthetic mismatch test.",
+                },
+                actor=self.staff,
+            )
+        self.assertEqual(Referral.objects.count(), 0)
+
+    def test_inactive_patient_cannot_receive_new_referral(self):
+        from .referral_services import create_referral
+
+        self.patient.is_active = False
+        self.patient.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            create_referral(
+                cleaned_data={
+                    "patient": self.patient,
+                    "referring_doctor": self.referring_doctor,
+                    "destination_specialty": "Cardiology",
+                    "referral_reason": "Synthetic inactive patient test.",
+                },
+                actor=self.staff,
+            )
+
+    def test_web_referral_create_list_detail_and_cancel(self):
+        create_response = self.client.post(
+            reverse("referral_add"),
+            {
+                "patient": self.patient.pk,
+                "encounter": "",
+                "referring_doctor": self.referring_doctor.pk,
+                "referred_to_doctor": self.receiving_doctor.pk,
+                "destination_specialty": "Cardiology",
+                "destination_facility": "Synthetic Specialist Centre",
+                "referral_reason": "Synthetic browser referral reason.",
+                "clinical_summary": "Synthetic clinical summary.",
+                "external_reference": "SYN-WEB-REF-1",
+            },
+        )
+        referral = Referral.objects.get(patient=self.patient)
+        self.assertRedirects(
+            create_response,
+            reverse("referral_detail", args=[referral.pk]),
+        )
+        listing = self.client.get(reverse("referral_list"), {"q": self.patient.health_id})
+        self.assertEqual(listing.status_code, 200)
+        self.assertContains(listing, "Synthetic Specialist Centre")
+
+        detail = self.client.get(reverse("referral_detail", args=[referral.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Synthetic browser referral reason")
+
+        confirm = self.client.get(
+            reverse("referral_action", args=[referral.pk, "cancel"])
+        )
+        self.assertEqual(confirm.status_code, 200)
+        missing_reason = self.client.post(
+            reverse("referral_action", args=[referral.pk, "cancel"]),
+            {"notes": ""},
+        )
+        self.assertEqual(missing_reason.status_code, 200)
+        self.assertContains(missing_reason, "Explain why this referral is being cancelled.")
+        cancelled = self.client.post(
+            reverse("referral_action", args=[referral.pk, "cancel"]),
+            {"notes": "Synthetic browser cancellation."},
+        )
+        self.assertRedirects(
+            cancelled,
+            reverse("referral_detail", args=[referral.pk]),
+        )
+        referral.refresh_from_db()
+        self.assertEqual(referral.status, Referral.Status.CANCELLED)
+
+    def test_referral_api_create_list_and_transition(self):
+        created = self.api_client.post(
+            reverse("api-referral-list"),
+            {
+                "patient": self.patient.pk,
+                "referring_doctor": self.referring_doctor.pk,
+                "referred_to_doctor": self.receiving_doctor.pk,
+                "destination_specialty": "Cardiology",
+                "destination_facility": "Synthetic API Specialist Centre",
+                "referral_reason": "Synthetic API referral reason.",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        referral_id = created.data["id"]
+        self.assertEqual(created.data["status"], Referral.Status.DRAFT)
+        listed = self.api_client.get(
+            reverse("api-referral-list"),
+            {"patient": self.patient.pk, "status": Referral.Status.DRAFT},
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data["count"], 1)
+
+        sent = self.api_client.post(
+            reverse("api-referral-transition", args=[referral_id]),
+            {"status": Referral.Status.SENT, "notes": "Synthetic API sent event."},
+            format="json",
+        )
+        self.assertEqual(sent.status_code, 200, sent.data)
+        self.assertEqual(sent.data["status"], Referral.Status.SENT)
+        self.assertEqual(len(sent.data["events"]), 2)
+
+    def test_referral_api_denies_patient_and_transition_permission_gaps(self):
+        referral = self.create_referral()
+        no_patient_reader = get_user_model().objects.create_user(
+            username="referral-without-patient-view",
+            password="test-only-password",
+            is_staff=True,
+        )
+        no_patient_reader.user_permissions.add(Permission.objects.get(
+            content_type__app_label="patients",
+            codename="view_referral",
+        ))
+        no_patient_client = APIClient()
+        no_patient_client.force_authenticate(no_patient_reader)
+        self.assertEqual(
+            no_patient_client.get(reverse("api-referral-list")).status_code,
+            403,
+        )
+
+        no_change_reader = get_user_model().objects.create_user(
+            username="referral-without-change",
+            password="test-only-password",
+            is_staff=True,
+        )
+        no_change_reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_patient", "view_referral", "add_referral"),
+        ))
+        no_change_client = APIClient()
+        no_change_client.force_authenticate(no_change_reader)
+        response = no_change_client.post(
+            reverse("api-referral-transition", args=[referral.pk]),
+            {"status": Referral.Status.SENT},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_referral_roles_are_provisioned(self):
+        call_command("setup_hims_roles")
+        clinicians = Group.objects.get(name="HIMS Clinicians")
+        permissions = set(clinicians.permissions.values_list("codename", flat=True))
+        self.assertIn("view_referral", permissions)
+        self.assertIn("add_referral", permissions)
+        self.assertIn("change_referral", permissions)
+        front_desk = Group.objects.get(name="HIMS Front Desk")
+        self.assertIn(
+            "view_referral",
+            set(front_desk.permissions.values_list("codename", flat=True)),
+        )
 
 
 class PatientChartTests(StaffTestCase):
