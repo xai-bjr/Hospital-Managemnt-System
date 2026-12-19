@@ -30,6 +30,7 @@ from .clinic_services import (
 )
 
 from .decorators import staff_permission_required
+from .facility_access import filter_patient_linked_queryset
 from .forms import (
     AdmissionForm, AppointmentForm, BedTransferForm, DischargeForm, NursingObservationForm,
     PatientForm, ReferralActionForm, ReferralForm, StockMovementForm, SupplyItemForm,
@@ -143,8 +144,7 @@ def patient_list(request):
 
 @staff_permission_required("patients.view_patient")
 def patient_detail(request, pk):
-    patient = get_object_or_404(
-        Patient.objects.select_related("assigned_bed__ward"),
+    patient = get_object_or_404(filter_patient_linked_queryset(request.user, Patient.objects.select_related("assigned_bed__ward")),
         pk=pk,
     )
     record_view_event(request, "patients.patient", patient.pk)
@@ -232,7 +232,7 @@ def patient_add(request):
 
 @staff_permission_required("patients.change_patient")
 def patient_edit(request, pk):
-    patient = get_object_or_404(Patient, pk=pk, is_active=True)
+    patient = get_object_or_404(filter_patient_linked_queryset(request.user, Patient.objects.all()), pk=pk, is_active=True)
     record_view_event(request, "patients.patient", patient.pk)
     form = PatientForm(request.POST or None, instance=patient)
     if request.method == "POST" and form.is_valid():
@@ -248,7 +248,7 @@ def patient_edit(request, pk):
 
 @staff_permission_required("patients.deactivate_patient")
 def patient_delete(request, pk):
-    patient = get_object_or_404(Patient, pk=pk, is_active=True)
+    patient = get_object_or_404(filter_patient_linked_queryset(request.user, Patient.objects.all()), pk=pk, is_active=True)
     record_view_event(request, "patients.patient", patient.pk)
     if request.method == "POST":
         if Admission.objects.filter(
@@ -312,7 +312,7 @@ def appointment_add(request):
 
 @staff_permission_required("patients.change_appointment", require_patient_view=True)
 def appointment_edit(request, pk):
-    appointment = get_object_or_404(Appointment, pk=pk)
+    appointment = get_object_or_404(filter_patient_linked_queryset(request.user, Appointment.objects.all()), pk=pk)
     record_view_event(request, "patients.appointment", appointment.pk)
     form = AppointmentForm(request.POST or None, instance=appointment)
     if request.method == "POST" and form.is_valid():
@@ -420,8 +420,7 @@ def nursing_station(request):
 def nursing_observation_add(request, pk):
     if not request.user.has_perm("patients.view_admission"):
         raise PermissionDenied
-    admission = get_object_or_404(
-        Admission.objects.select_related("patient", "ward", "bed"),
+    admission = get_object_or_404(filter_patient_linked_queryset(request.user, Admission.objects.select_related("patient", "ward", "bed")),
         pk=pk,
     )
     if admission.status != Admission.Status.ADMITTED:
@@ -455,7 +454,7 @@ def nursing_observation_add(request, pk):
 
 @staff_permission_required("patients.change_admission", require_patient_view=True)
 def admission_discharge(request, pk):
-    admission = get_object_or_404(Admission, pk=pk)
+    admission = get_object_or_404(filter_patient_linked_queryset(request.user, Admission.objects.all()), pk=pk)
     form = DischargeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -477,7 +476,7 @@ def admission_discharge(request, pk):
 
 @staff_permission_required("patients.change_admission", require_patient_view=True)
 def admission_transfer(request, pk):
-    admission = get_object_or_404(Admission, pk=pk)
+    admission = get_object_or_404(filter_patient_linked_queryset(request.user, Admission.objects.all()), pk=pk)
     form = BedTransferForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -647,7 +646,7 @@ def clinic_check_in(request):
 def clinic_queue_action(request, pk, action):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    entry = get_object_or_404(ClinicQueueEntry, pk=pk)
+    entry = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicQueueEntry.objects.all()), pk=pk)
     actions = {
         "call": ClinicQueueEntry.Status.CALLED,
         "start": ClinicQueueEntry.Status.IN_CONSULTATION,
@@ -665,7 +664,7 @@ def clinic_queue_action(request, pk, action):
         messages.error(request, "; ".join(exc.messages))
         return redirect("clinic_queue")
     if target_status == ClinicQueueEntry.Status.IN_CONSULTATION:
-        encounter = get_object_or_404(ClinicalEncounter, queue_entry=entry)
+        encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.all()), queue_entry=entry)
         return redirect("encounter_edit", pk=encounter.pk)
     messages.success(request, f"Queue ticket {entry.queue_number}: {entry.status}.")
     return redirect("clinic_queue")
@@ -673,7 +672,7 @@ def clinic_queue_action(request, pk, action):
 
 @staff_permission_required("patients.view_clinicalencounter", require_patient_view=True)
 def patient_encounters(request, patient_pk):
-    patient = get_object_or_404(Patient, pk=patient_pk)
+    patient = get_object_or_404(filter_patient_linked_queryset(request.user, Patient.objects.all()), pk=patient_pk)
     record_view_event(request, "patients.clinicalencounter", f"patient:{patient.pk}")
     encounters = patient.clinical_encounters.select_related(
         "doctor", "authored_by", "signed_by"
@@ -685,10 +684,9 @@ def patient_encounters(request, patient_pk):
 
 @staff_permission_required("patients.change_clinicalencounter", require_patient_view=True)
 def encounter_edit(request, pk):
-    encounter = get_object_or_404(
-        ClinicalEncounter.objects.select_related(
+    encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.select_related(
             "patient", "doctor", "queue_entry", "authored_by", "signed_by"
-        ),
+        )),
         pk=pk,
     )
     record_view_event(request, "patients.clinicalencounter", encounter.pk)
@@ -736,8 +734,7 @@ def encounter_edit(request, pk):
 def encounter_addendum_add(request, pk):
     if not request.user.has_perm("patients.view_clinicalencounter"):
         raise PermissionDenied
-    encounter = get_object_or_404(
-        ClinicalEncounter.objects.select_related("patient", "doctor"),
+    encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.select_related("patient", "doctor")),
         pk=pk,
     )
     if encounter.status != ClinicalEncounter.Status.SIGNED:
@@ -776,8 +773,7 @@ def encounter_billing(request, pk):
     if not request.user.has_perm("patients.view_patient"):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
-    encounter = get_object_or_404(
-        ClinicalEncounter.objects.select_related("patient", "doctor"), pk=pk
+    encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.select_related("patient", "doctor")), pk=pk
     )
     record_view_event(request, "patients.encountercharge", f"encounter:{encounter.pk}")
     charges = list(encounter.charges.select_related("billing_item", "invoice", "created_by"))
@@ -806,7 +802,7 @@ def encounter_billing(request, pk):
 def encounter_charge_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    encounter = get_object_or_404(ClinicalEncounter, pk=pk)
+    encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.all()), pk=pk)
     form = EncounterChargeForm(request.POST)
     if form.is_valid():
         try:
@@ -829,7 +825,7 @@ def encounter_charge_add(request, pk):
 def encounter_charge_void(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    charge = get_object_or_404(EncounterCharge, pk=pk)
+    charge = get_object_or_404(filter_patient_linked_queryset(request.user, EncounterCharge.objects.all()), pk=pk)
     form = VoidChargeForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a reason before voiding this charge.")
@@ -849,7 +845,7 @@ def encounter_charge_void(request, pk):
 def encounter_invoice_generate(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    encounter = get_object_or_404(ClinicalEncounter, pk=pk)
+    encounter = get_object_or_404(filter_patient_linked_queryset(request.user, ClinicalEncounter.objects.all()), pk=pk)
     try:
         invoice = create_invoice_from_encounter(encounter=encounter, actor=request.user)
     except ValidationError as exc:
@@ -912,11 +908,10 @@ def referral_add(request):
 
 @staff_permission_required("patients.view_referral", require_patient_view=True)
 def referral_detail(request, pk):
-    referral = get_object_or_404(
-        Referral.objects.select_related(
+    referral = get_object_or_404(filter_patient_linked_queryset(request.user, Referral.objects.select_related(
             "patient", "encounter", "referring_doctor", "referred_to_doctor",
             "created_by", "updated_by",
-        ).prefetch_related("events__actor"),
+        ).prefetch_related("events__actor")),
         pk=pk,
     )
     record_view_event(request, "patients.referral", referral.pk)
@@ -931,7 +926,7 @@ def referral_detail(request, pk):
 def referral_action(request, pk, action):
     if request.method not in {"GET", "POST"}:
         return HttpResponseNotAllowed(["GET", "POST"])
-    referral = get_object_or_404(Referral, pk=pk)
+    referral = get_object_or_404(filter_patient_linked_queryset(request.user, Referral.objects.all()), pk=pk)
     status_by_action = {
         "send": Referral.Status.SENT,
         "accept": Referral.Status.ACCEPTED,
@@ -1007,8 +1002,7 @@ def billing_catalog(request):
 
 @staff_permission_required("patients.view_invoice", require_patient_view=True)
 def invoice_detail(request, pk):
-    invoice = get_object_or_404(
-        Invoice.objects.select_related("patient", "encounter"), pk=pk
+    invoice = get_object_or_404(filter_patient_linked_queryset(request.user, Invoice.objects.select_related("patient", "encounter")), pk=pk
     )
     record_view_event(request, "patients.invoice", invoice.pk)
     payments = invoice.payments.select_related("received_by").order_by("-received_at")
@@ -1027,7 +1021,7 @@ def invoice_detail(request, pk):
 def invoice_payment_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    invoice = get_object_or_404(Invoice, pk=pk)
+    invoice = get_object_or_404(filter_patient_linked_queryset(request.user, Invoice.objects.all()), pk=pk)
     form = InvoicePaymentForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a valid amount and select a settlement method.")
@@ -1099,8 +1093,7 @@ def lab_order_add(request):
 
 @staff_permission_required("patients.view_laborder", require_patient_view=True)
 def lab_order_detail(request, pk):
-    order = get_object_or_404(
-        LabOrder.objects.select_related("patient", "ordering_doctor", "encounter", "ordered_by"),
+    order = get_object_or_404(filter_patient_linked_queryset(request.user, LabOrder.objects.select_related("patient", "ordering_doctor", "encounter", "ordered_by")),
         pk=pk,
     )
     record_view_event(request, "patients.laborder", order.pk)
@@ -1125,7 +1118,7 @@ def lab_order_detail(request, pk):
 def lab_item_action(request, pk, action):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    item = get_object_or_404(LabOrderItem.objects.select_related("order"), pk=pk)
+    item = get_object_or_404(filter_patient_linked_queryset(request.user, LabOrderItem.objects.select_related("order")), pk=pk)
     try:
         if action == "collect":
             item = collect_lab_sample(item=item, actor=request.user)
@@ -1149,7 +1142,7 @@ def lab_item_action(request, pk, action):
 def lab_result_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    item = get_object_or_404(LabOrderItem.objects.select_related("order"), pk=pk)
+    item = get_object_or_404(filter_patient_linked_queryset(request.user, LabOrderItem.objects.select_related("order")), pk=pk)
     form = LabResultForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a laboratory result before saving.")
@@ -1172,7 +1165,7 @@ def lab_result_add(request, pk):
 def lab_order_cancel(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    order = get_object_or_404(LabOrder, pk=pk)
+    order = get_object_or_404(filter_patient_linked_queryset(request.user, LabOrder.objects.all()), pk=pk)
     form = LabCancellationForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a cancellation reason.")
