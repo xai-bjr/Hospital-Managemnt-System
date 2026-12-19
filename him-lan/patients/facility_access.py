@@ -87,6 +87,19 @@ PATIENT_RELATION_LOOKUPS = {
     "imagingreport": "order__patient",
     "patientportalaccount": "patient",
     "portalappointmentrequest": "account__patient",
+    # Facility/department and catalogue records are not patient-owned; module
+    # permissions continue to govern them.
+    "department": "",
+    "doctor": "",
+    "facilitybranch": "",
+    "stafffacilityscope": "",
+    "medication": "",
+    "medicationbatch": "",
+    "labtestcatalog": "",
+    "supplyitem": "",
+    "supplylot": "",
+    "stockmovement": "",
+    "supplymovement": "",
 }
 
 
@@ -100,6 +113,8 @@ def filter_patient_linked_queryset(user, queryset):
         return queryset.none()
     patient_ids = patient_queryset_for_user(user).values("pk")
     lookup = PATIENT_RELATION_LOOKUPS[model_name]
+    if lookup == "":
+        return queryset
     if lookup is None:
         return queryset.filter(pk__in=patient_ids)
     return queryset.filter(**{f"{lookup}__in": patient_ids})
@@ -111,6 +126,8 @@ def patient_from_linked_object(obj):
     if model_name not in PATIENT_RELATION_LOOKUPS:
         return None
     lookup = PATIENT_RELATION_LOOKUPS[model_name]
+    if lookup == "":
+        return None
     if lookup is None:
         return obj
     current = obj
@@ -125,6 +142,8 @@ def user_can_access_linked_object(user, obj):
     if not facility_scope_enforced():
         return True
     patient = patient_from_linked_object(obj)
+    if obj._meta.model_name in PATIENT_RELATION_LOOKUPS and PATIENT_RELATION_LOOKUPS[obj._meta.model_name] == "":
+        return True
     if patient is None:
         return False
     return user_can_access_patient(user, patient)
