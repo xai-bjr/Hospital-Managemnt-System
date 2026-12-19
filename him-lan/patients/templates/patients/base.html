@@ -31,6 +31,7 @@
         {% if perms.patients.view_laborder %}<a href="{% url 'lab_order_list' %}">Laboratory</a>{% endif %}
         {% if perms.patients.view_invoice %}<a href="{% url 'billing_dashboard' %}">Billing</a>{% endif %}
         {% if perms.patients.view_admission %}<a href="{% url 'admission_list' %}">Admissions &amp; beds</a>{% endif %}
+        {% if perms.patients.view_nursingobservation %}<a href="{% url 'nursing_station' %}">Nursing station</a>{% endif %}
         {% if perms.patients.view_supplyitem %}<a href="{% url 'inventory_list' %}">Stores &amp; supplies</a>{% endif %}
         {% if request.user.is_staff %}<a href="{% url 'admin:index' %}">Administration</a>{% endif %}
         <a href="{% url 'about' %}">About this prototype</a>
