@@ -4,7 +4,7 @@ from rest_framework.permissions import DjangoModelPermissions
 PATIENT_LINKED_MODELS = {
     "patient", "appointment", "vitalsign", "invoice", "admission",
     "admissiontransfer", "clinicqueueentry", "clinicalencounter",
-    "laborder", "laborderitem", "encountercharge", "invoicepayment",
+    "laborder", "laborderitem", "encountercharge", "invoicepayment", "nursingobservation",
 }
 
 
