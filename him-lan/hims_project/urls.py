@@ -38,6 +38,14 @@ urlpatterns = [
         ),
         name="login",
     ),
+    path(
+        "accounts/portal-login/",
+        auth_views.LoginView.as_view(
+            template_name="registration/portal_login.html",
+            next_page="patient_portal_dashboard",
+        ),
+        name="portal_login",
+    ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("health/live/", views.health_live, name="health_live"),
     path("health/ready/", views.health_ready, name="health_ready"),
