@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, pharmacy_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -49,4 +49,16 @@ urlpatterns = [
     path("inventory/items/add/", views.supply_item_add, name="supply_item_add"),
     path("inventory/lots/add/", views.supply_lot_add, name="supply_lot_add"),
     path("inventory/movements/add/", views.stock_movement_add, name="stock_movement_add"),
+    path("pharmacy/", pharmacy_views.pharmacy_dashboard, name="pharmacy_dashboard"),
+    path("pharmacy/medicines/add/", pharmacy_views.medication_add, name="medication_add"),
+    path("pharmacy/batches/add/", pharmacy_views.medication_batch_add, name="medication_batch_add"),
+    path("pharmacy/stock-movements/add/", pharmacy_views.medication_stock_movement_add, name="medication_stock_movement_add"),
+    path("pharmacy/prescriptions/", pharmacy_views.medication_prescription_list, name="medication_prescription_list"),
+    path("pharmacy/prescriptions/add/", pharmacy_views.medication_prescription_add, name="medication_prescription_add"),
+    path("pharmacy/prescriptions/<int:pk>/", pharmacy_views.medication_prescription_detail, name="medication_prescription_detail"),
+    path("pharmacy/prescriptions/<int:pk>/items/add/", pharmacy_views.medication_prescription_item_add, name="medication_prescription_item_add"),
+    path("pharmacy/prescriptions/<int:pk>/sign/", pharmacy_views.medication_prescription_sign, name="medication_prescription_sign"),
+    path("pharmacy/prescriptions/<int:pk>/cancel/", pharmacy_views.medication_prescription_cancel, name="medication_prescription_cancel"),
+    path("pharmacy/items/<int:pk>/dispense/", pharmacy_views.medication_item_dispense, name="medication_item_dispense"),
+    path("pharmacy/items/<int:pk>/administrations/add/", pharmacy_views.medication_administration_add, name="medication_administration_add"),
 ]
