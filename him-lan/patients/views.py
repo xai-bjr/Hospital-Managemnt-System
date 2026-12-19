@@ -185,7 +185,7 @@ def patient_delete(request, pk):
     return render(request, "patients/patient_confirm_delete.html", {"object": patient})
 
 
-@staff_permission_required("patients.view_appointment")
+@staff_permission_required("patients.view_appointment", require_patient_view=True)
 def appointment_list(request):
     record_view_event(request, "patients.appointment", "list")
     query = request.GET.get("q", "").strip()
@@ -206,7 +206,7 @@ def appointment_list(request):
     )
 
 
-@staff_permission_required("patients.add_appointment")
+@staff_permission_required("patients.add_appointment", require_patient_view=True)
 def appointment_add(request):
     form = AppointmentForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -216,7 +216,7 @@ def appointment_add(request):
     return render(request, "patients/appointment_form.html", {"form": form})
 
 
-@staff_permission_required("patients.change_appointment")
+@staff_permission_required("patients.change_appointment", require_patient_view=True)
 def appointment_edit(request, pk):
     appointment = get_object_or_404(Appointment, pk=pk)
     record_view_event(request, "patients.appointment", appointment.pk)
@@ -232,7 +232,7 @@ def appointment_edit(request, pk):
     )
 
 
-@staff_permission_required("patients.view_admission")
+@staff_permission_required("patients.view_admission", require_patient_view=True)
 def admission_list(request):
     record_view_event(request, "patients.admission", "list")
     selected_status = request.GET.get("status", Admission.Status.ADMITTED)
@@ -251,7 +251,7 @@ def admission_list(request):
     })
 
 
-@staff_permission_required("patients.add_admission")
+@staff_permission_required("patients.add_admission", require_patient_view=True)
 def admission_add(request):
     form = AdmissionForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -276,7 +276,7 @@ def admission_add(request):
     return render(request, "patients/admission_form.html", {"form": form})
 
 
-@staff_permission_required("patients.view_admission")
+@staff_permission_required("patients.view_admission", require_patient_view=True)
 def admission_detail(request, pk):
     admission = get_object_or_404(
         Admission.objects.select_related(
@@ -293,7 +293,7 @@ def admission_detail(request, pk):
     })
 
 
-@staff_permission_required("patients.change_admission")
+@staff_permission_required("patients.change_admission", require_patient_view=True)
 def admission_discharge(request, pk):
     admission = get_object_or_404(Admission, pk=pk)
     form = DischargeForm(request.POST or None)
@@ -315,7 +315,7 @@ def admission_discharge(request, pk):
     })
 
 
-@staff_permission_required("patients.change_admission")
+@staff_permission_required("patients.change_admission", require_patient_view=True)
 def admission_transfer(request, pk):
     admission = get_object_or_404(Admission, pk=pk)
     form = BedTransferForm(request.POST or None)
@@ -433,7 +433,7 @@ def stock_movement_add(request):
 
 
 
-@staff_permission_required("patients.view_clinicqueueentry")
+@staff_permission_required("patients.view_clinicqueueentry", require_patient_view=True)
 def clinic_queue(request):
     """Display the selected daily outpatient queue, optionally for one doctor."""
     selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
@@ -455,7 +455,7 @@ def clinic_queue(request):
     })
 
 
-@staff_permission_required("patients.add_clinicqueueentry")
+@staff_permission_required("patients.add_clinicqueueentry", require_patient_view=True)
 def clinic_check_in(request):
     form = ClinicCheckInForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -483,7 +483,7 @@ def clinic_check_in(request):
     return render(request, "patients/clinic_checkin_form.html", {"form": form})
 
 
-@staff_permission_required("patients.change_clinicqueueentry")
+@staff_permission_required("patients.change_clinicqueueentry", require_patient_view=True)
 def clinic_queue_action(request, pk, action):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -511,7 +511,7 @@ def clinic_queue_action(request, pk, action):
     return redirect("clinic_queue")
 
 
-@staff_permission_required("patients.view_clinicalencounter")
+@staff_permission_required("patients.view_clinicalencounter", require_patient_view=True)
 def patient_encounters(request, patient_pk):
     patient = get_object_or_404(Patient, pk=patient_pk)
     record_view_event(request, "patients.clinicalencounter", f"patient:{patient.pk}")
@@ -523,7 +523,7 @@ def patient_encounters(request, patient_pk):
     })
 
 
-@staff_permission_required("patients.change_clinicalencounter")
+@staff_permission_required("patients.change_clinicalencounter", require_patient_view=True)
 def encounter_edit(request, pk):
     encounter = get_object_or_404(
         ClinicalEncounter.objects.select_related(
@@ -566,7 +566,7 @@ def encounter_edit(request, pk):
     })
 
 
-@staff_permission_required("patients.view_encountercharge")
+@staff_permission_required("patients.view_encountercharge", require_patient_view=True)
 def encounter_billing(request, pk):
     """Billing-only view of service lines; it does not expose clinical note content."""
     if not request.user.has_perm("patients.view_patient"):
@@ -598,7 +598,7 @@ def encounter_billing(request, pk):
     })
 
 
-@staff_permission_required("patients.add_encountercharge")
+@staff_permission_required("patients.add_encountercharge", require_patient_view=True)
 def encounter_charge_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -621,7 +621,7 @@ def encounter_charge_add(request, pk):
     return redirect("encounter_billing", pk=pk)
 
 
-@staff_permission_required("patients.change_encountercharge")
+@staff_permission_required("patients.change_encountercharge", require_patient_view=True)
 def encounter_charge_void(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -641,7 +641,7 @@ def encounter_charge_void(request, pk):
     return redirect("encounter_billing", pk=charge.encounter_id)
 
 
-@staff_permission_required("patients.add_invoice")
+@staff_permission_required("patients.add_invoice", require_patient_view=True)
 def encounter_invoice_generate(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -655,7 +655,7 @@ def encounter_invoice_generate(request, pk):
     return redirect("invoice_detail", pk=invoice.pk)
 
 
-@staff_permission_required("patients.view_invoice")
+@staff_permission_required("patients.view_invoice", require_patient_view=True)
 def billing_dashboard(request):
     record_view_event(request, "patients.invoice", "list")
     invoices = Invoice.objects.select_related("patient", "encounter").order_by(
@@ -689,7 +689,7 @@ def billing_catalog(request):
     return render(request, "patients/billing_catalog.html", {"items": items})
 
 
-@staff_permission_required("patients.view_invoice")
+@staff_permission_required("patients.view_invoice", require_patient_view=True)
 def invoice_detail(request, pk):
     invoice = get_object_or_404(
         Invoice.objects.select_related("patient", "encounter"), pk=pk
@@ -707,7 +707,7 @@ def invoice_detail(request, pk):
     })
 
 
-@staff_permission_required("patients.add_invoicepayment")
+@staff_permission_required("patients.add_invoicepayment", require_patient_view=True)
 def invoice_payment_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -734,7 +734,7 @@ def invoice_payment_add(request, pk):
     return redirect("invoice_detail", pk=pk)
 
 
-@staff_permission_required("patients.view_laborder")
+@staff_permission_required("patients.view_laborder", require_patient_view=True)
 def lab_order_list(request):
     record_view_event(request, "patients.laborder", "list")
     orders = LabOrder.objects.select_related(
@@ -755,7 +755,7 @@ def lab_order_list(request):
     })
 
 
-@staff_permission_required("patients.add_laborder")
+@staff_permission_required("patients.add_laborder", require_patient_view=True)
 def lab_order_add(request):
     form = LabOrderForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -781,7 +781,7 @@ def lab_order_add(request):
     return render(request, "patients/lab_order_form.html", {"form": form})
 
 
-@staff_permission_required("patients.view_laborder")
+@staff_permission_required("patients.view_laborder", require_patient_view=True)
 def lab_order_detail(request, pk):
     order = get_object_or_404(
         LabOrder.objects.select_related("patient", "ordering_doctor", "encounter", "ordered_by"),
@@ -805,7 +805,7 @@ def lab_order_detail(request, pk):
     })
 
 
-@staff_permission_required("patients.change_laborderitem")
+@staff_permission_required("patients.change_laborderitem", require_patient_view=True)
 def lab_item_action(request, pk, action):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -829,7 +829,7 @@ def lab_item_action(request, pk, action):
     return redirect("lab_order_detail", pk=item.order_id)
 
 
-@staff_permission_required("patients.change_laborderitem")
+@staff_permission_required("patients.change_laborderitem", require_patient_view=True)
 def lab_result_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
@@ -852,7 +852,7 @@ def lab_result_add(request, pk):
     return redirect("lab_order_detail", pk=item.order_id)
 
 
-@staff_permission_required("patients.cancel_laborder")
+@staff_permission_required("patients.cancel_laborder", require_patient_view=True)
 def lab_order_cancel(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
