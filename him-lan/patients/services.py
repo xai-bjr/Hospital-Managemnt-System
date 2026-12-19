@@ -31,6 +31,8 @@ def admit_patient(*, patient, bed, actor, attending_doctor=None, reason=""):
 
     if not patient.is_active:
         raise ValidationError({"patient": "Inactive patient records cannot be admitted."})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     if Admission.objects.select_for_update().filter(
         patient=patient, status=Admission.Status.ADMITTED
     ).exists():
@@ -68,6 +70,8 @@ def transfer_admission(*, admission, new_bed, actor, reason):
     ).get(pk=admission.pk)
     new_bed = Bed.objects.select_for_update().select_related("ward").get(pk=new_bed.pk)
 
+    if not user_can_access_patient(actor, admission.patient):
+        raise ValidationError({"admission": "This patient is outside your assigned facility or department scope."})
     if admission.status != Admission.Status.ADMITTED:
         raise ValidationError({"admission": "Only active admissions can be transferred."})
     if new_bed.pk == admission.bed_id:
@@ -105,6 +109,8 @@ def discharge_admission(*, admission, actor, discharge_summary=""):
     admission = Admission.objects.select_for_update().select_related(
         "patient", "bed"
     ).get(pk=admission.pk)
+    if not user_can_access_patient(actor, admission.patient):
+        raise ValidationError({"admission": "This patient is outside your assigned facility or department scope."})
     if admission.status != Admission.Status.ADMITTED:
         raise ValidationError({"admission": "This admission has already been discharged."})
 
