@@ -47,7 +47,8 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=(
                     models.Q(("sent_at__isnull", True), ("status", "Draft"))
-                    | models.Q(("sent_at__isnull", False), ("status__in", ("Sent", "Accepted", "Completed", "Cancelled")))
+                    | models.Q(("status", "Cancelled"))
+                    | models.Q(("sent_at__isnull", False), ("status__in", ("Sent", "Accepted", "Completed")))
                 ),
                 name="referral_sent_timestamp_state",
             ),
@@ -56,7 +57,8 @@ class Migration(migrations.Migration):
             model_name="referral",
             constraint=models.CheckConstraint(
                 condition=(
-                    models.Q(("accepted_at__isnull", True), ("status__in", ("Draft", "Sent", "Cancelled")))
+                    models.Q(("accepted_at__isnull", True), ("status__in", ("Draft", "Sent")))
+                    | models.Q(("status", "Cancelled"))
                     | models.Q(("accepted_at__isnull", False), ("status__in", ("Accepted", "Completed")))
                 ),
                 name="referral_accepted_timestamp_state",
