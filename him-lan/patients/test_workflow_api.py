@@ -210,7 +210,7 @@ class ClinicWorkflowApiTests(TestCase):
             codename="view_clinicqueueentry",
         ))
         client = APIClient()
-        client.force_authenticate(reader)
+        client.force_login(reader)
 
         response = client.get(reverse("clinic_queue"))
         self.assertEqual(response.status_code, 403)
