@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from .facility_access import patient_queryset_for_user
 from .models import Patient, PatientPortalAccount, PortalAppointmentRequest, Doctor
 
 
@@ -29,14 +30,14 @@ class PortalAccountLinkForm(forms.Form):
         label="Patient or authorized representative consent has been recorded",
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         user_model = get_user_model()
         self.fields["user"].queryset = user_model.objects.filter(
             is_active=True, is_staff=False, hims_patient_portal_access__isnull=True
         ).order_by("username")
-        self.fields["patient"].queryset = Patient.objects.filter(
-            is_active=True, portal_account__isnull=True
+        self.fields["patient"].queryset = patient_queryset_for_user(
+            user, Patient.objects.filter(is_active=True, portal_account__isnull=True)
         ).order_by("last_name", "first_name")
 
 
