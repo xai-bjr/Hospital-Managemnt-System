@@ -54,6 +54,75 @@ def user_can_access_patient(user, patient):
     ).exists()
 
 
+
+def facility_branch_queryset_for_user(user, queryset=None):
+    """Return active branches a staff member may assign or administer."""
+    from .models import FacilityBranch
+
+    queryset = queryset if queryset is not None else FacilityBranch.objects.filter(is_active=True)
+    if not facility_scope_enforced():
+        return queryset
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return queryset
+    branch_ids = scopes.filter(branch__is_active=True).values("branch_id")
+    return queryset.filter(pk__in=branch_ids)
+
+
+def facility_department_queryset_for_user(user, branch_id=None, queryset=None):
+    """Return departments within branches or department scopes granted to staff."""
+    from .models import Department
+
+    queryset = queryset if queryset is not None else Department.objects.all()
+    if branch_id:
+        queryset = queryset.filter(branch_id=branch_id)
+    if not facility_scope_enforced():
+        return queryset
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return queryset.none()
+    if user.is_superuser:
+        return queryset
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return queryset
+    allowed = Q(pk__in=[])
+    for scope in scopes.select_related("branch", "department"):
+        if scope.is_global:
+            return queryset
+        if not scope.branch_id:
+            continue
+        if scope.department_id:
+            allowed |= Q(pk=scope.department_id, branch_id=scope.branch_id)
+        else:
+            allowed |= Q(branch_id=scope.branch_id)
+    return queryset.filter(allowed).distinct()
+
+
+def user_can_assign_patient_scope(user, branch, department=None):
+    """Check whether a user may register a patient in the selected branch/department."""
+    if not facility_scope_enforced():
+        return True
+    if not branch or not branch.is_active:
+        return False
+    if department and department.branch_id != branch.pk:
+        return False
+    if not getattr(user, "is_authenticated", False) or not user.is_staff:
+        return False
+    if user.is_superuser:
+        return True
+    scopes = StaffFacilityScope.objects.filter(user=user, is_active=True)
+    if scopes.filter(is_global=True).exists():
+        return True
+    return scopes.filter(
+        Q(department__isnull=True, branch_id=branch.pk)
+        | Q(branch_id=branch.pk, department_id=department.pk if department else None)
+    ).exists()
+
+
 def _audit_actor(actor):
     current_actor, request_path = current_audit_context()
     if current_actor is None and actor is not None:
@@ -87,12 +156,17 @@ PATIENT_RELATION_LOOKUPS = {
     "emergencyvisit": "patient",
     "emergencytriageassessment": "visit__patient",
     "icuflowsheetentry": "admission__patient",
+    "clinicalencounteraddendum": "encounter__patient",
     "medicationstockmovement": "",
     "patientportalaccount": "patient",
     "portalappointmentrequest": "account__patient",
     # Facility/department and catalogue records are not patient-owned; module
     # permissions continue to govern them.
     "department": "",
+    "ward": "",
+    "bed": "",
+    "billingcatalogitem": "",
+    "invoiceitem": "",
     "doctor": "",
     "facilitybranch": "",
     "stafffacilityscope": "",
@@ -153,11 +227,28 @@ def user_can_access_linked_object(user, obj):
 
 
 class FacilityScopedQuerysetMixin:
-    """Apply facility/department restrictions to DRF viewset querysets."""
+    """Apply facility/department restrictions to DRF reads and writes."""
 
     def get_queryset(self):
         queryset = super().get_queryset()
         return filter_patient_linked_queryset(self.request.user, queryset)
+
+    def _check_saved_object_scope(self, obj):
+        if not user_can_access_linked_object(self.request.user, obj):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied(
+                "The selected patient is outside your assigned facility or department scope."
+            )
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            instance = serializer.save()
+            self._check_saved_object_scope(instance)
+
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            instance = serializer.save()
+            self._check_saved_object_scope(instance)
 
 
 @transaction.atomic
