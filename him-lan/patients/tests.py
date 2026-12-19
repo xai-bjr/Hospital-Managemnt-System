@@ -11,8 +11,9 @@ from rest_framework.test import APIClient
 
 from .forms import AppointmentForm, PatientForm
 from .models import (
-    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, Department,
-    Doctor, Invoice, InvoiceItem, Patient, StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, ClinicalEncounter,
+    ClinicQueueEntry, Department, Doctor, Invoice, InvoiceItem, Patient,
+    StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
 )
 
 
@@ -25,6 +26,8 @@ PATIENT_PERMISSIONS = (
     "view_supplyitem", "add_supplyitem", "change_supplyitem",
     "view_supplylot", "add_supplylot", "change_supplylot",
     "view_stockmovement", "add_stockmovement",
+    "view_clinicqueueentry", "add_clinicqueueentry", "change_clinicqueueentry",
+    "view_clinicalencounter", "add_clinicalencounter", "change_clinicalencounter",
 )
 
 
@@ -856,3 +859,193 @@ class InventoryAuthorizationTests(TestCase):
         )
         self.client.force_login(user)
         self.assertEqual(self.client.get(reverse("inventory_list")).status_code, 403)
+
+
+class ClinicQueueAndEncounterTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Clinic", last_name="Patient"
+        )
+        self.department = Department.objects.create(name="General Practice")
+        self.doctor = Doctor.objects.create(
+            first_name="Taylor", last_name="Clinician",
+            department=self.department, specialization="Family medicine",
+            phone="03000000000", is_available=True,
+        )
+
+    def test_check_in_allocates_sequential_daily_tokens(self):
+        from datetime import datetime
+        from django.utils import timezone
+        from .clinic_services import check_in_patient
+
+        arrived_at = timezone.make_aware(datetime(2030, 1, 1, 10, 0))
+        first = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            reason="Synthetic walk-in", arrived_at=arrived_at,
+        )
+        second = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            reason="Synthetic second visit", arrived_at=arrived_at,
+        )
+        self.assertEqual((first.queue_number, second.queue_number), (1, 2))
+        self.assertEqual(first.queue_date, second.queue_date)
+        self.assertEqual(first.status, ClinicQueueEntry.Status.WAITING)
+        self.assertTrue(AuditEvent.objects.filter(
+            model_label="patients.clinicqueueentry", object_pk=str(first.pk),
+            action="create", actor=self.staff,
+        ).exists())
+
+    def test_check_in_rejects_inactive_patient_and_unavailable_doctor(self):
+        from .clinic_services import check_in_patient
+
+        self.patient.is_active = False
+        self.patient.save(update_fields=("is_active",))
+        with self.assertRaises(ValidationError):
+            check_in_patient(
+                patient=self.patient, doctor=self.doctor, actor=self.staff
+            )
+        self.patient.is_active = True
+        self.patient.save(update_fields=("is_active",))
+        self.doctor.is_available = False
+        self.doctor.save(update_fields=("is_available",))
+        with self.assertRaises(ValidationError):
+            check_in_patient(
+                patient=self.patient, doctor=self.doctor, actor=self.staff
+            )
+
+    def test_scheduled_appointment_can_only_be_checked_in_once(self):
+        from datetime import datetime
+        from django.utils import timezone
+        from .clinic_services import check_in_patient
+
+        appointment = Appointment.objects.create(
+            patient=self.patient, doctor=self.doctor,
+            appointment_date=timezone.make_aware(datetime(2030, 1, 1, 10, 0)),
+        )
+        check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            appointment=appointment,
+            arrived_at=timezone.make_aware(datetime(2030, 1, 1, 9, 45)),
+        )
+        with self.assertRaises(ValidationError):
+            check_in_patient(
+                patient=self.patient, doctor=self.doctor, actor=self.staff,
+                appointment=appointment,
+                arrived_at=timezone.make_aware(datetime(2030, 1, 1, 9, 50)),
+            )
+
+    def test_queue_state_machine_requires_signed_encounter_to_complete(self):
+        from .clinic_services import (
+            check_in_patient, save_encounter_draft, sign_clinical_encounter,
+            transition_queue_entry,
+        )
+
+        entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff
+        )
+        with self.assertRaises(ValidationError):
+            transition_queue_entry(
+                queue_entry=entry, target_status=ClinicQueueEntry.Status.IN_CONSULTATION,
+                actor=self.staff,
+            )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.CALLED,
+            actor=self.staff,
+        )
+        entry = transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.IN_CONSULTATION,
+            actor=self.staff,
+        )
+        encounter = ClinicalEncounter.objects.get(queue_entry=entry)
+        with self.assertRaises(ValidationError):
+            transition_queue_entry(
+                queue_entry=entry, target_status=ClinicQueueEntry.Status.COMPLETED,
+                actor=self.staff,
+            )
+        encounter = save_encounter_draft(
+            encounter=encounter, actor=self.staff,
+            cleaned_data={
+                "chief_complaint": "Synthetic test concern",
+                "assessment": "Clinician-entered test assessment",
+                "plan": "Clinician-entered test plan",
+            },
+        )
+        encounter = sign_clinical_encounter(encounter=encounter, actor=self.staff)
+        entry.refresh_from_db()
+        self.assertEqual(encounter.status, ClinicalEncounter.Status.SIGNED)
+        self.assertEqual(encounter.signed_by, self.staff)
+        self.assertIsNotNone(encounter.signed_at)
+        self.assertEqual(entry.status, ClinicQueueEntry.Status.COMPLETED)
+        self.assertIsNotNone(entry.completed_at)
+
+    def test_encounter_cannot_be_signed_without_assessment_and_plan(self):
+        from .clinic_services import (
+            check_in_patient, transition_queue_entry, sign_clinical_encounter,
+        )
+
+        entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.CALLED,
+            actor=self.staff,
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.IN_CONSULTATION,
+            actor=self.staff,
+        )
+        encounter = ClinicalEncounter.objects.get(queue_entry=entry)
+        with self.assertRaises(ValidationError):
+            sign_clinical_encounter(encounter=encounter, actor=self.staff)
+
+    def test_signed_encounter_is_immutable_in_draft_service(self):
+        from .clinic_services import (
+            check_in_patient, save_encounter_draft, sign_clinical_encounter,
+            transition_queue_entry,
+        )
+
+        entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.CALLED,
+            actor=self.staff,
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.IN_CONSULTATION,
+            actor=self.staff,
+        )
+        encounter = ClinicalEncounter.objects.get(queue_entry=entry)
+        encounter = save_encounter_draft(
+            encounter=encounter, actor=self.staff,
+            cleaned_data={"assessment": "Test assessment", "plan": "Test plan"},
+        )
+        encounter = sign_clinical_encounter(encounter=encounter, actor=self.staff)
+        with self.assertRaises(ValidationError):
+            save_encounter_draft(
+                encounter=encounter, actor=self.staff,
+                cleaned_data={"plan": "Attempted modification"},
+            )
+
+    def test_clinic_pages_require_permissions_and_action_is_post_only(self):
+        from .clinic_services import check_in_patient
+
+        self.assertEqual(self.client.get(reverse("clinic_queue")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("clinic_check_in")).status_code, 200)
+        entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff
+        )
+        response = self.client.get(
+            reverse("clinic_queue_action", args=[entry.pk, "call"])
+        )
+        self.assertEqual(response.status_code, 405)
+
+    def test_clinician_role_includes_encounter_workflow_permissions(self):
+        call_command("setup_hims_roles")
+        clinicians = Group.objects.get(name="HIMS Clinicians")
+        codenames = set(clinicians.permissions.values_list("codename", flat=True))
+        self.assertIn("view_clinicalencounter", codenames)
+        self.assertIn("add_clinicalencounter", codenames)
+        self.assertIn("change_clinicalencounter", codenames)
+        self.assertIn("change_clinicqueueentry", codenames)
