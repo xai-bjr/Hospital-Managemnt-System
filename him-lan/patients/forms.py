@@ -3,7 +3,10 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Appointment, Bed, Department, Doctor, NursingObservation, Patient, StockMovement, SupplyItem, SupplyLot, Ward
+from .models import (
+    Appointment, Bed, ClinicalEncounter, Department, Doctor, NursingObservation,
+    Patient, Referral, StockMovement, SupplyItem, SupplyLot, Ward,
+)
 
 
 class PatientForm(forms.ModelForm):
@@ -289,3 +292,66 @@ class NursingObservationForm(forms.ModelForm):
             }),
             "notes": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
+
+
+class ReferralForm(forms.ModelForm):
+    class Meta:
+        model = Referral
+        fields = (
+            "patient",
+            "encounter",
+            "referring_doctor",
+            "referred_to_doctor",
+            "destination_specialty",
+            "destination_facility",
+            "referral_reason",
+            "clinical_summary",
+            "external_reference",
+        )
+        widgets = {
+            "patient": forms.Select(attrs={"class": "form-select"}),
+            "encounter": forms.Select(attrs={"class": "form-select"}),
+            "referring_doctor": forms.Select(attrs={"class": "form-select"}),
+            "referred_to_doctor": forms.Select(attrs={"class": "form-select"}),
+            "destination_specialty": forms.TextInput(attrs={"class": "form-control"}),
+            "destination_facility": forms.TextInput(attrs={"class": "form-control"}),
+            "referral_reason": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+            "clinical_summary": forms.Textarea(attrs={"class": "form-control", "rows": 4}),
+            "external_reference": forms.TextInput(attrs={"class": "form-control"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["patient"].queryset = Patient.objects.filter(
+            is_active=True
+        ).order_by("last_name", "first_name")
+        self.fields["encounter"].queryset = ClinicalEncounter.objects.filter(
+            status=ClinicalEncounter.Status.SIGNED
+        ).select_related("patient", "doctor").order_by("-created_at")
+        self.fields["encounter"].required = False
+        self.fields["referred_to_doctor"].queryset = Doctor.objects.filter(
+            is_available=True
+        ).order_by("last_name", "first_name")
+        self.fields["referred_to_doctor"].required = False
+        self.fields["referring_doctor"].queryset = Doctor.objects.filter(
+            is_available=True
+        ).order_by("last_name", "first_name")
+
+    def clean(self):
+        cleaned = super().clean()
+        patient = cleaned.get("patient")
+        encounter = cleaned.get("encounter")
+        if patient and encounter and encounter.patient_id != patient.pk:
+            self.add_error(
+                "encounter",
+                "The selected encounter belongs to a different patient.",
+            )
+        return cleaned
+
+
+class ReferralActionForm(forms.Form):
+    notes = forms.CharField(
+        required=False,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
+    )
