@@ -12,6 +12,11 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
+from .billing_forms import EncounterChargeForm, InvoicePaymentForm, VoidChargeForm
+from .billing_services import (
+    add_encounter_charge, create_invoice_from_encounter,
+    record_invoice_payment, void_encounter_charge,
+)
 from .clinic_services import (
     check_in_patient, save_encounter_draft, sign_clinical_encounter,
     transition_queue_entry,
@@ -23,8 +28,9 @@ from .forms import (
     StockMovementForm, SupplyItemForm, SupplyLotForm,
 )
 from .models import (
-    Admission, Appointment, AuditEvent, Bed, ClinicalEncounter, ClinicQueueEntry,
-    Doctor, Invoice, Patient, StockMovement, SupplyItem, SupplyLot,
+    Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
+    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, InvoicePayment, Patient,
+    StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
@@ -553,3 +559,145 @@ def encounter_edit(request, pk):
     return render(request, "patients/encounter_form.html", {
         "encounter": encounter, "form": form, "read_only": read_only,
     })
+
+
+@staff_permission_required("patients.view_encountercharge")
+def encounter_billing(request, pk):
+    """Billing-only view of service lines; it does not expose clinical note content."""
+    if not request.user.has_perm("patients.view_patient"):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+    encounter = get_object_or_404(
+        ClinicalEncounter.objects.select_related("patient", "doctor"), pk=pk
+    )
+    record_view_event(request, "patients.encountercharge", f"encounter:{encounter.pk}")
+    charges = encounter.charges.select_related("billing_item", "invoice", "created_by")
+    invoice = Invoice.objects.filter(encounter=encounter).first()
+    form = EncounterChargeForm()
+    return render(request, "patients/encounter_billing.html", {
+        "encounter": encounter,
+        "charges": charges,
+        "invoice": invoice,
+        "form": form,
+        "can_add_charge": request.user.has_perm("patients.add_encountercharge") and invoice is None,
+        "can_void_charge": request.user.has_perm("patients.change_encountercharge") and invoice is None,
+        "can_generate_invoice": request.user.has_perm("patients.add_invoice") and invoice is None,
+    })
+
+
+@staff_permission_required("patients.add_encountercharge")
+def encounter_charge_add(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    encounter = get_object_or_404(ClinicalEncounter, pk=pk)
+    form = EncounterChargeForm(request.POST)
+    if form.is_valid():
+        try:
+            add_encounter_charge(
+                encounter=encounter,
+                billing_item=form.cleaned_data["billing_item"],
+                quantity=form.cleaned_data["quantity"],
+                actor=request.user,
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        else:
+            messages.success(request, "Encounter charge added using the current catalogue price.")
+    else:
+        messages.error(request, "Please correct the service and quantity fields.")
+    return redirect("encounter_billing", pk=pk)
+
+
+@staff_permission_required("patients.change_encountercharge")
+def encounter_charge_void(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    charge = get_object_or_404(EncounterCharge, pk=pk)
+    try:
+        void_encounter_charge(
+            charge=charge, reason=request.POST.get("reason", ""), actor=request.user
+        )
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(request, "Unbilled encounter charge voided with an audit reason.")
+    return redirect("encounter_billing", pk=charge.encounter_id)
+
+
+@staff_permission_required("patients.add_invoice")
+def encounter_invoice_generate(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    encounter = get_object_or_404(ClinicalEncounter, pk=pk)
+    try:
+        invoice = create_invoice_from_encounter(encounter=encounter, actor=request.user)
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+        return redirect("encounter_billing", pk=pk)
+    messages.success(request, f"Invoice #{invoice.pk} generated.")
+    return redirect("invoice_detail", pk=invoice.pk)
+
+
+@staff_permission_required("patients.view_invoice")
+def billing_dashboard(request):
+    record_view_event(request, "patients.invoice", "list")
+    invoices = Invoice.objects.select_related("patient", "encounter").order_by(
+        "-date_issued", "-pk"
+    )[:100]
+    return render(request, "patients/billing_dashboard.html", {
+        "invoices": invoices,
+        "catalogue_count": BillingCatalogItem.objects.filter(is_active=True).count()
+        if request.user.has_perm("patients.view_billingcatalogitem") else None,
+    })
+
+
+@staff_permission_required("patients.view_billingcatalogitem")
+def billing_catalog(request):
+    items = BillingCatalogItem.objects.filter(is_active=True).order_by("category", "name")
+    record_view_event(request, "patients.billingcatalogitem", "list")
+    return render(request, "patients/billing_catalog.html", {"items": items})
+
+
+@staff_permission_required("patients.view_invoice")
+def invoice_detail(request, pk):
+    invoice = get_object_or_404(
+        Invoice.objects.select_related("patient", "encounter"), pk=pk
+    )
+    record_view_event(request, "patients.invoice", invoice.pk)
+    payments = invoice.payments.select_related("received_by").order_by("-received_at")
+    form = InvoicePaymentForm()
+    return render(request, "patients/invoice_detail.html", {
+        "invoice": invoice,
+        "payments": payments,
+        "payment_form": form,
+        "can_record_payment": request.user.has_perm("patients.add_invoicepayment"),
+        "paid_amount": invoice.paid_amount(),
+        "balance_due": invoice.balance_due(),
+    })
+
+
+@staff_permission_required("patients.add_invoicepayment")
+def invoice_payment_add(request, pk):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    invoice = get_object_or_404(Invoice, pk=pk)
+    form = InvoicePaymentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a valid amount and select a settlement method.")
+        return redirect("invoice_detail", pk=pk)
+    try:
+        payment = record_invoice_payment(
+            invoice=invoice,
+            amount=form.cleaned_data["amount"],
+            payment_method=form.cleaned_data["payment_method"],
+            reference=form.cleaned_data["reference"],
+            actor=request.user,
+        )
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    else:
+        messages.success(
+            request,
+            f"Receipt #{payment.pk} recorded for {payment.amount} {invoice.currency_code}.",
+        )
+    return redirect("invoice_detail", pk=pk)
