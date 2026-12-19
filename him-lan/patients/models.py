@@ -1954,3 +1954,133 @@ class MedicationAdministration(models.Model):
 
     def __str__(self):
         return f"{self.status} · prescription item #{self.prescription_item_id}"
+
+
+
+class PatientPortalAccount(models.Model):
+    """A single, staff-verified portal identity linked to one patient."""
+
+    class VerificationMethod(models.TextChoices):
+        IN_PERSON = "In person identity check", "In-person identity check"
+        VERIFIED_CONTACT = "Existing verified contact", "Existing verified contact"
+        AUTHORIZED_GUARDIAN = "Authorized guardian", "Authorized guardian"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_patient_portal_access",
+    )
+    patient = models.OneToOneField(
+        Patient, on_delete=models.PROTECT, related_name="portal_account"
+    )
+    verification_method = models.CharField(
+        max_length=40, choices=VerificationMethod.choices
+    )
+    verification_note = models.TextField(
+        help_text="Staff attestation only; do not enter identity document numbers or copies."
+    )
+    identity_verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_portal_identities_verified",
+    )
+    identity_verified_at = models.DateTimeField(default=timezone.now)
+    consent_at = models.DateTimeField()
+    is_enabled = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        permissions = [
+            ("manage_patientportalaccount", "Can provision and disable patient portal accounts"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.user_id and self.user.is_staff:
+            errors["user"] = "Staff accounts cannot be used as patient portal identities."
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot be linked to the portal."
+        if self.identity_verified_by_id and not self.identity_verified_by.is_staff:
+            errors["identity_verified_by"] = "Identity verification must be recorded by an authorized staff account."
+        if not self.verification_note.strip():
+            errors["verification_note"] = "Record the method and outcome of identity verification."
+        if self.consent_at and self.consent_at > timezone.now():
+            errors["consent_at"] = "Consent time cannot be in the future."
+        if self.is_enabled and not (
+            self.identity_verified_by_id and self.identity_verified_at and self.consent_at
+        ):
+            errors["is_enabled"] = "An enabled portal account requires verified identity and recorded consent."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Portal access for {self.patient.health_id}"
+
+
+class PortalAppointmentRequest(models.Model):
+    class Status(models.TextChoices):
+        REQUESTED = "Requested", "Requested"
+        ACCEPTED = "Accepted", "Accepted"
+        DECLINED = "Declined", "Declined"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    account = models.ForeignKey(
+        PatientPortalAccount, on_delete=models.PROTECT,
+        related_name="appointment_requests",
+    )
+    requested_doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="portal_appointment_requests",
+    )
+    requested_for = models.DateTimeField()
+    reason = models.CharField(max_length=255, blank=True)
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.REQUESTED, db_index=True
+    )
+    appointment = models.OneToOneField(
+        Appointment, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="portal_request",
+    )
+    requested_at = models.DateTimeField(default=timezone.now, db_index=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_portal_requests_reviewed",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-requested_at", "-pk")
+        indexes = [
+            models.Index(fields=("status", "requested_for"), name="portal_req_status_date_idx"),
+            models.Index(fields=("account", "requested_at"), name="portal_req_account_date_idx"),
+        ]
+        permissions = [
+            ("review_portalappointmentrequest", "Can accept or decline portal appointment requests"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.account_id and not self.account.is_enabled:
+            errors["account"] = "Disabled portal accounts cannot submit appointment requests."
+        if self.requested_doctor_id and not self.requested_doctor.is_available:
+            errors["requested_doctor"] = "The selected doctor is not currently available."
+        if self.appointment_id and self.appointment.patient_id != self.account.patient_id:
+            errors["appointment"] = "The accepted appointment must belong to the portal patient."
+        if self.status == self.Status.ACCEPTED and not (
+            self.appointment_id and self.reviewed_by_id and self.reviewed_at
+        ):
+            errors["status"] = "An accepted request must link to a staff-created appointment and reviewer."
+        if self.status == self.Status.DECLINED and not (
+            self.reviewed_by_id and self.reviewed_at and self.decision_note.strip()
+        ):
+            errors["status"] = "A declined request requires an attributed reviewer and explanation."
+        if self.status == self.Status.CANCELLED and not self.decision_note.strip():
+            errors["decision_note"] = "Record why the request was cancelled."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Portal appointment request #{self.pk} · {self.account.patient.health_id}"
