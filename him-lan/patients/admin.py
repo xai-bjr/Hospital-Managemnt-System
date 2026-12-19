@@ -4,6 +4,8 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
     ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
+    Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    MedicationPrescriptionItem, MedicationStockMovement,
     Patient, Referral, ReferralEvent, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
 )
@@ -504,3 +506,60 @@ class ReferralEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Medication)
+class MedicationAdmin(admin.ModelAdmin):
+    list_display = ("medication_code", "generic_name", "strength", "dosage_form", "is_active")
+    list_filter = ("is_active", "dosage_form")
+    search_fields = ("medication_code", "generic_name", "brand_name", "strength")
+
+
+class PharmacyReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(MedicationBatch)
+class MedicationBatchAdmin(PharmacyReadOnlyAdmin):
+    list_display = ("medication", "lot_code", "expiry_date", "quantity_on_hand", "storage_location")
+    list_filter = ("medication", "expiry_date")
+    search_fields = ("medication__generic_name", "lot_code")
+    readonly_fields = tuple(field.name for field in MedicationBatch._meta.fields)
+
+
+@admin.register(MedicationPrescription)
+class MedicationPrescriptionAdmin(PharmacyReadOnlyAdmin):
+    list_display = ("id", "patient", "prescriber", "status", "created_at", "signed_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("patient__health_id", "patient__first_name", "patient__last_name")
+    readonly_fields = tuple(field.name for field in MedicationPrescription._meta.fields)
+
+
+@admin.register(MedicationPrescriptionItem)
+class MedicationPrescriptionItemAdmin(PharmacyReadOnlyAdmin):
+    list_display = ("prescription", "medication", "dose_text", "frequency_text", "quantity")
+    search_fields = ("medication__generic_name", "prescription__patient__health_id")
+    readonly_fields = tuple(field.name for field in MedicationPrescriptionItem._meta.fields)
+
+
+@admin.register(MedicationStockMovement)
+class MedicationStockMovementAdmin(PharmacyReadOnlyAdmin):
+    list_display = ("occurred_at", "batch", "movement_type", "quantity", "prescription_item", "actor")
+    list_filter = ("movement_type", "occurred_at")
+    search_fields = ("batch__lot_code", "reference", "actor__username")
+    readonly_fields = tuple(field.name for field in MedicationStockMovement._meta.fields)
+
+
+@admin.register(MedicationAdministration)
+class MedicationAdministrationAdmin(PharmacyReadOnlyAdmin):
+    list_display = ("administered_at", "prescription_item", "status", "recorded_by", "admission")
+    list_filter = ("status", "administered_at")
+    search_fields = ("prescription_item__prescription__patient__health_id", "recorded_by__username")
+    readonly_fields = tuple(field.name for field in MedicationAdministration._meta.fields)
