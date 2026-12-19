@@ -139,6 +139,67 @@ def patient_list(request):
     )
 
 
+@staff_permission_required("patients.view_patient")
+def patient_detail(request, pk):
+    patient = get_object_or_404(
+        Patient.objects.select_related("assigned_bed__ward"),
+        pk=pk,
+    )
+    record_view_event(request, "patients.patient", patient.pk)
+    context = {"patient": patient}
+
+    if request.user.has_perm("patients.view_appointment"):
+        context["appointments"] = patient.appointments.select_related(
+            "doctor"
+        ).order_by("-appointment_date")[:20]
+        record_view_event(request, "patients.appointment", patient.pk)
+
+    if request.user.has_perm("patients.view_vitalsign"):
+        context["vital_signs"] = patient.vital_signs.order_by("-recorded_at")[:20]
+        record_view_event(request, "patients.vitalsign", patient.pk)
+
+    if request.user.has_perm("patients.view_admission"):
+        context["admissions"] = patient.admissions.select_related(
+            "ward", "bed", "attending_doctor"
+        ).order_by("-admitted_at")[:20]
+        record_view_event(request, "patients.admission", patient.pk)
+
+    if request.user.has_perm("patients.view_clinicalencounter"):
+        context["encounters"] = ClinicalEncounter.objects.filter(
+            patient=patient
+        ).select_related(
+            "doctor", "authored_by", "signed_by"
+        ).order_by("-created_at")[:20]
+        record_view_event(request, "patients.clinicalencounter", patient.pk)
+
+    if request.user.has_perm("patients.view_laborder"):
+        context["lab_orders"] = LabOrder.objects.filter(
+            patient=patient
+        ).select_related("ordered_by").prefetch_related(
+            "items__test"
+        ).order_by("-created_at")[:20]
+        record_view_event(request, "patients.laborder", patient.pk)
+
+    if request.user.has_perm("patients.view_invoice"):
+        context["invoices"] = Invoice.objects.filter(
+            patient=patient
+        ).prefetch_related("items", "payments").order_by("-date_issued")[:20]
+        record_view_event(request, "patients.invoice", patient.pk)
+
+    if (
+        request.user.has_perm("patients.view_nursingobservation")
+        and request.user.has_perm("patients.view_admission")
+    ):
+        context["nursing_observations"] = NursingObservation.objects.filter(
+            admission__patient=patient
+        ).select_related(
+            "admission", "admission__ward", "admission__bed", "recorded_by"
+        ).order_by("-recorded_at")[:30]
+        record_view_event(request, "patients.nursingobservation", patient.pk)
+
+    return render(request, "patients/patient_detail.html", context)
+
+
 @staff_permission_required("patients.add_patient")
 def patient_add(request):
     form = PatientForm(request.POST or None)
