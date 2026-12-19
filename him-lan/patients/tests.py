@@ -240,6 +240,7 @@ class AppointmentTests(StaffTestCase):
         form = AppointmentForm(data={
             "patient": self.patient.pk, "doctor": self.doctor.pk,
             "appointment_date": "2030-01-01T10:00",
+            "duration_minutes": 30,
             "status": Appointment.Status.SCHEDULED, "reason": "",
         })
         self.assertFalse(form.is_valid())
