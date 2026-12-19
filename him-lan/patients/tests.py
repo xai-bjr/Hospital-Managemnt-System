@@ -11,9 +11,10 @@ from rest_framework.test import APIClient
 
 from .forms import AppointmentForm, PatientForm
 from .models import (
-    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, ClinicalEncounter,
-    ClinicQueueEntry, Department, Doctor, Invoice, InvoiceItem, Patient,
-    StockMovement, SupplyItem, SupplyLot, VitalSign, Ward,
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
+    ClinicalEncounter, ClinicQueueEntry, Department, Doctor, EncounterCharge,
+    Invoice, InvoiceItem, InvoicePayment, Patient, StockMovement, SupplyItem,
+    SupplyLot, VitalSign, Ward,
 )
 
 
@@ -28,6 +29,9 @@ PATIENT_PERMISSIONS = (
     "view_stockmovement", "add_stockmovement",
     "view_clinicqueueentry", "add_clinicqueueentry", "change_clinicqueueentry",
     "view_clinicalencounter", "add_clinicalencounter", "change_clinicalencounter",
+    "view_billingcatalogitem", "add_billingcatalogitem", "change_billingcatalogitem",
+    "view_encountercharge", "add_encountercharge", "change_encountercharge",
+    "add_invoice", "view_invoiceitem", "view_invoicepayment", "add_invoicepayment",
 )
 
 
@@ -1168,3 +1172,225 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
         )
         second_appointment.refresh_from_db()
         self.assertEqual(second_appointment.status, Appointment.Status.NO_SHOW)
+
+
+class ClinicBillingTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        self.patient = Patient.objects.create(
+            first_name="Billing", last_name="Patient"
+        )
+        self.department = Department.objects.create(name="Billing Test Department")
+        self.doctor = Doctor.objects.create(
+            first_name="Taylor", last_name="Billing",
+            department=self.department, specialization="General practice",
+            phone="03000000000",
+        )
+        self.encounter = ClinicalEncounter.objects.create(
+            patient=self.patient, doctor=self.doctor, authored_by=self.staff,
+        )
+        self.catalog_item = BillingCatalogItem.objects.create(
+            item_code="CONSULT-DEMO-01",
+            name="Demo consultation",
+            category=BillingCatalogItem.Category.CONSULTATION,
+            default_price=Decimal("150.00"),
+            currency_code="PKR",
+        )
+
+    def add_charge(self, item=None, quantity=1):
+        from .billing_services import add_encounter_charge
+
+        return add_encounter_charge(
+            encounter=self.encounter,
+            billing_item=item or self.catalog_item,
+            quantity=quantity,
+            actor=self.staff,
+        )
+
+    def make_invoice(self):
+        from .billing_services import create_invoice_from_encounter
+
+        self.add_charge(quantity=2)
+        return create_invoice_from_encounter(
+            encounter=self.encounter, actor=self.staff
+        )
+
+    def test_charge_uses_catalogue_price_snapshot(self):
+        charge = self.add_charge(quantity=2)
+        self.assertEqual(charge.unit_price, Decimal("150.00"))
+        self.assertEqual(charge.line_total, Decimal("300.00"))
+        self.catalog_item.default_price = Decimal("175.00")
+        self.catalog_item.save(update_fields=("default_price",))
+        charge.refresh_from_db()
+        self.assertEqual(charge.unit_price, Decimal("150.00"))
+        self.assertEqual(charge.line_total, Decimal("300.00"))
+
+    def test_charge_currency_snapshot_survives_catalogue_currency_change(self):
+        charge = self.add_charge()
+        self.catalog_item.currency_code = "USD"
+        self.catalog_item.save(update_fields=("currency_code",))
+        invoice = self.make_invoice_for_existing_charge(charge)
+        self.assertEqual(invoice.currency_code, "PKR")
+
+    def make_invoice_for_existing_charge(self, charge):
+        from .billing_services import create_invoice_from_encounter
+
+        # A second posted service line uses the changed catalogue currency.
+        # The invoice service must reject a mixed-currency encounter, while a
+        # single historical price snapshot remains in its original currency.
+        self.catalog_item.currency_code = charge.currency_code
+        self.catalog_item.save(update_fields=("currency_code",))
+        return create_invoice_from_encounter(
+            encounter=self.encounter, actor=self.staff
+        )
+
+    def test_void_requires_reason_and_excludes_charge_from_invoice(self):
+        from .billing_services import create_invoice_from_encounter, void_encounter_charge
+
+        charge = self.add_charge(quantity=3)
+        with self.assertRaises(ValidationError):
+            void_encounter_charge(charge=charge, reason="", actor=self.staff)
+        void_encounter_charge(
+            charge=charge, reason="Duplicate synthetic charge", actor=self.staff
+        )
+        charge.refresh_from_db()
+        self.assertEqual(charge.status, EncounterCharge.Status.VOIDED)
+        with self.assertRaises(ValidationError):
+            create_invoice_from_encounter(
+                encounter=self.encounter, actor=self.staff
+            )
+
+    def test_invoice_generation_snapshots_posted_charges_once(self):
+        from .billing_services import create_invoice_from_encounter, void_encounter_charge
+
+        first = self.add_charge(quantity=2)
+        second_item = BillingCatalogItem.objects.create(
+            item_code="LAB-DEMO-01",
+            name="Demo laboratory service",
+            category=BillingCatalogItem.Category.LABORATORY,
+            default_price=Decimal("75.50"),
+            currency_code="PKR",
+        )
+        second = self.add_charge(item=second_item, quantity=2)
+        third = self.add_charge(quantity=1)
+        void_encounter_charge(
+            charge=third, reason="Synthetic duplicate", actor=self.staff
+        )
+
+        invoice = create_invoice_from_encounter(
+            encounter=self.encounter, actor=self.staff
+        )
+        first.refresh_from_db()
+        second.refresh_from_db()
+        third.refresh_from_db()
+        self.assertEqual(invoice.patient_id, self.patient.pk)
+        self.assertEqual(invoice.encounter_id, self.encounter.pk)
+        self.assertEqual(invoice.currency_code, "PKR")
+        self.assertEqual(invoice.items.count(), 2)
+        self.assertEqual(invoice.total_amount(), Decimal("451.00"))
+        self.assertEqual(first.status, EncounterCharge.Status.INVOICED)
+        self.assertEqual(second.status, EncounterCharge.Status.INVOICED)
+        self.assertEqual(first.invoice_id, invoice.pk)
+        self.assertEqual(third.status, EncounterCharge.Status.VOIDED)
+        with self.assertRaises(ValidationError):
+            create_invoice_from_encounter(
+                encounter=self.encounter, actor=self.staff
+            )
+
+    def test_payment_supports_partial_and_full_settlement(self):
+        from .billing_services import record_invoice_payment
+
+        invoice = self.make_invoice()
+        first = record_invoice_payment(
+            invoice=invoice, amount=Decimal("100.00"),
+            payment_method="Cash", reference="COUNTER-DEMO-001",
+            actor=self.staff,
+        )
+        invoice.refresh_from_db()
+        self.assertEqual(first.amount, Decimal("100.00"))
+        self.assertFalse(invoice.is_paid)
+        self.assertEqual(invoice.payment_method, "")
+        self.assertEqual(invoice.paid_amount(), Decimal("100.00"))
+        self.assertEqual(invoice.balance_due(), Decimal("200.00"))
+
+        second = record_invoice_payment(
+            invoice=invoice, amount=Decimal("200.00"),
+            payment_method="Cheque", reference="CHEQUE-DEMO-002",
+            actor=self.staff,
+        )
+        invoice.refresh_from_db()
+        self.assertEqual(second.amount, Decimal("200.00"))
+        self.assertTrue(invoice.is_paid)
+        self.assertEqual(invoice.payment_method, "Cheque")
+        self.assertEqual(invoice.balance_due(), Decimal("0.00"))
+        self.assertEqual(invoice.payments.count(), 2)
+
+    def test_overpayment_and_unsupported_method_are_rejected(self):
+        from .billing_services import record_invoice_payment
+
+        invoice = self.make_invoice()
+        with self.assertRaises(ValidationError):
+            record_invoice_payment(
+                invoice=invoice, amount=Decimal("300.01"),
+                payment_method="Cash", actor=self.staff,
+            )
+        with self.assertRaises(ValidationError):
+            record_invoice_payment(
+                invoice=invoice, amount=Decimal("10.00"),
+                payment_method="Online wallet", actor=self.staff,
+            )
+        self.assertEqual(invoice.payments.count(), 0)
+        invoice.refresh_from_db()
+        self.assertFalse(invoice.is_paid)
+
+    def test_invoiced_charges_and_payment_receipts_are_immutable(self):
+        from .billing_services import create_invoice_from_encounter, record_invoice_payment
+
+        invoice = self.make_invoice()
+        charge = EncounterCharge.objects.get(encounter=self.encounter)
+        charge.description = "Attempted edit"
+        with self.assertRaises(ValidationError):
+            charge.save()
+        payment = record_invoice_payment(
+            invoice=invoice, amount=Decimal("50.00"),
+            payment_method="Cash", actor=self.staff,
+        )
+        payment.reference = "Changed receipt"
+        with self.assertRaises(ValidationError):
+            payment.save()
+        with self.assertRaises(ValidationError):
+            payment.delete()
+
+    def test_billing_pages_and_payment_post(self):
+        from .billing_services import create_invoice_from_encounter
+
+        self.add_charge(quantity=2)
+        invoice = create_invoice_from_encounter(
+            encounter=self.encounter, actor=self.staff
+        )
+        self.assertEqual(self.client.get(reverse("billing_dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("billing_catalog")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("billing_encounter_list")).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse("encounter_billing", args=[self.encounter.pk])).status_code,
+            200,
+        )
+        response = self.client.post(
+            reverse("invoice_payment_add", args=[invoice.pk]),
+            {"amount": "300.00", "payment_method": "Cash", "reference": "UI-RECEIPT"},
+        )
+        self.assertRedirects(response, reverse("invoice_detail", args=[invoice.pk]))
+        invoice.refresh_from_db()
+        self.assertTrue(invoice.is_paid)
+        self.assertEqual(invoice.payments.count(), 1)
+
+    def test_billing_role_can_work_charges_without_clinical_note_access(self):
+        call_command("setup_hims_roles")
+        billing = Group.objects.get(name="HIMS Billing")
+        codenames = set(billing.permissions.values_list("codename", flat=True))
+        self.assertIn("view_encountercharge", codenames)
+        self.assertIn("add_encountercharge", codenames)
+        self.assertIn("change_encountercharge", codenames)
+        self.assertIn("add_invoice", codenames)
+        self.assertIn("add_invoicepayment", codenames)
+        self.assertNotIn("view_clinicalencounter", codenames)
