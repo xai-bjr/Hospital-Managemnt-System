@@ -3,7 +3,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from .api_permissions import HIMSModelPermissions
-from .models import AuditEvent, Admission, NursingObservation
+from .models import AuditEvent, NursingObservation
 from .nursing_api_serializers import NursingObservationSerializer
 
 
