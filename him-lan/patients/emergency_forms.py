@@ -68,10 +68,10 @@ class EmergencyTransitionForm(forms.Form):
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
     )
 
-    def __init__(self, *args, patient=None, **kwargs):
+    def __init__(self, *args, patient=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["assigned_doctor"].queryset = Doctor.objects.filter(
             is_available=True
         ).order_by("last_name", "first_name")
         admissions = Admission.objects.select_related("patient").filter(patient=patient) if patient else Admission.objects.none()
-        self.fields["admission"].queryset = filter_patient_linked_queryset(None, admissions).order_by("-pk")
+        self.fields["admission"].queryset = filter_patient_linked_queryset(user, admissions).order_by("-pk")
