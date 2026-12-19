@@ -47,6 +47,7 @@ ROLE_PERMISSIONS = {
         "admissiontransfer": ("view",),
         "clinicqueueentry": ("view", "change"),
         "clinicalencounter": ("view", "add", "change"),
+        "clinicalencounteraddendum": ("add",),
         "laborder": ("view", "add"),
         "laborderitem": ("view",),
     },
