@@ -911,8 +911,8 @@ def referral_detail(request, pk):
 
 @staff_permission_required("patients.change_referral", require_patient_view=True)
 def referral_action(request, pk, action):
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
+    if request.method not in {"GET", "POST"}:
+        return HttpResponseNotAllowed(["GET", "POST"])
     referral = get_object_or_404(Referral, pk=pk)
     status_by_action = {
         "send": Referral.Status.SENT,
@@ -925,8 +925,8 @@ def referral_action(request, pk, action):
         messages.error(request, "Unknown referral action.")
         return redirect("referral_detail", pk=referral.pk)
 
-    form = ReferralActionForm(request.POST)
-    if form.is_valid():
+    form = ReferralActionForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
         try:
             transition_referral(
                 referral=referral,
