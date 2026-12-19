@@ -38,7 +38,7 @@ from .forms import (
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
     ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
-    NursingObservation, Patient, Referral, StockMovement, SupplyItem, SupplyLot,
+    ImagingOrder, NursingObservation, Patient, Referral, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
@@ -173,6 +173,12 @@ def patient_detail(request, pk):
             "doctor", "authored_by", "signed_by"
         ).order_by("-created_at")[:20]
         record_view_event(request, "patients.clinicalencounter", patient.pk)
+
+    if request.user.has_perm("patients.view_imagingorder"):
+        context["imaging_orders"] = ImagingOrder.objects.filter(
+            patient=patient
+        ).select_related("ordering_doctor").order_by("-requested_at")[:20]
+        record_view_event(request, "patients.imagingorder", patient.pk)
 
     if request.user.has_perm("patients.view_laborder"):
         context["lab_orders"] = LabOrder.objects.filter(
