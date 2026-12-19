@@ -301,6 +301,50 @@ class ClinicWorkflowApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_encounter_addendum_api_also_requires_encounter_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="addendum-without-encounter-reader",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=(
+                "view_patient",
+                "add_clinicalencounteraddendum",
+            ),
+        ))
+        client = APIClient()
+        client.force_authenticate(reader)
+        response = client.get(
+            reverse("api-clinical-encounter-addenda", args=[1])
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_draft_encounter_cannot_receive_an_addendum(self):
+        checked_in = self.client.post(
+            reverse("api-clinic-queue-list"),
+            {"patient": self.patient.pk, "doctor": self.doctor.pk},
+            format="json",
+        )
+        entry_id = checked_in.data["id"]
+        self.client.post(
+            reverse("api-clinic-queue-call", args=[entry_id]), {}, format="json"
+        )
+        started = self.client.post(
+            reverse("api-clinic-queue-start", args=[entry_id]), {}, format="json"
+        )
+        encounter_id = started.data["encounter_id"]
+        response = self.client.post(
+            reverse("api-clinical-encounter-addenda", args=[encounter_id]),
+            {"reason": "Not yet signed", "content": "Synthetic draft addendum"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ClinicalEncounterAddendum.objects.filter(
+            encounter_id=encounter_id
+        ).exists())
+
     def test_signed_encounter_cannot_be_edited_through_api(self):
         from .clinic_services import (
             check_in_patient,
