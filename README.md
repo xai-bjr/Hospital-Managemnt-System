@@ -23,6 +23,7 @@ The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implemen
 - Daily outpatient queue with per-doctor token numbers, walk-in and scheduled-appointment check-in, guarded call/start/cancel/no-show transitions, and queue audit events.
 - Clinician-authored outpatient encounter notes with draft/sign workflow, assessment and plan required for signing, signed-record read-only behavior, follow-up fields, and queue completion after signature.
 - General non-drug supplies inventory with a catalogue, batch/lot and expiry tracking, low-stock indicators, receive/issue/adjustment ledger service, non-negative stock guard and a dedicated HIMS Stores role. This is not a pharmacy or medication-management system.
+- Manual laboratory workflow with an active test catalogue, patient/encounter-linked orders, accession numbers, specimen collection, processing, staff-entered results and independent second-person verification. No analyzer integration, automated interpretation or critical-result alerting is included.
 - Repeatable synthetic demo-data command (`python manage.py load_hims_demo_data`) and Windows PowerShell setup, run and test scripts for local device testing.
 - Application-level access/change events for selected patient, appointment, vital-sign, invoice and stock movement writes, plus protected-page/API reads. Audit events and stock movement history are read-only through Django Admin.
 - Public liveness/readiness endpoints, SQLite and PostgreSQL database configuration, CI tests and local Docker development configuration.
