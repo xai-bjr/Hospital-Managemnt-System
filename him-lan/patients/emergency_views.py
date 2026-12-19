@@ -23,9 +23,12 @@ def _audit(request, model_label, object_pk):
 
 @staff_permission_required("patients.view_emergencyvisit", require_patient_view=True)
 def emergency_board(request):
-    visits = EmergencyVisit.objects.select_related(
-        "patient", "assigned_doctor"
-    ).prefetch_related("triage_assessments").order_by("status", "arrival_at")
+    visits = filter_patient_linked_queryset(
+        request.user,
+        EmergencyVisit.objects.select_related(
+            "patient", "assigned_doctor"
+        ).prefetch_related("triage_assessments").order_by("status", "arrival_at"),
+    )
     status = request.GET.get("status", "").strip()
     if status in EmergencyVisit.Status.values:
         visits = visits.filter(status=status)
