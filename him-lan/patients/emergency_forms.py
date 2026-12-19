@@ -74,4 +74,4 @@ class EmergencyTransitionForm(forms.Form):
         ).order_by("last_name", "first_name")
         self.fields["admission"].queryset = Admission.objects.select_related(
             "patient"
-        ).filter(patient=patient).order_by("-admission_date") if patient else Admission.objects.none()
+        ).filter(patient=patient).order_by("-pk") if patient else Admission.objects.none()
