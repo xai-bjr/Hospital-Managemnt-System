@@ -897,8 +897,6 @@ class EncounterCharge(models.Model):
     def clean(self):
         super().clean()
         errors = {}
-        if self.billing_item_id and self.currency_code != self.billing_item.currency_code:
-            errors["currency_code"] = "The charge currency must match the catalogue item's currency."
         if self.status == self.Status.INVOICED and not self.invoice_id:
             errors["invoice"] = "An invoiced charge must reference its invoice."
         if self.status != self.Status.INVOICED and self.invoice_id:
