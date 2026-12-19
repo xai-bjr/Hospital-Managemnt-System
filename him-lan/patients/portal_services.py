@@ -84,7 +84,7 @@ def cancel_portal_appointment_request(*, portal_request, account, reason):
 
 
 @transaction.atomic
-def review_portal_appointment_request(*, portal_request, reviewer, decision, decision_note=""):
+def review_portal_appointment_request(*, portal_request, reviewer, decision, decision_note="", assigned_doctor=None):
     portal_request = PortalAppointmentRequest.objects.select_for_update().select_related(
         "account__patient", "requested_doctor"
     ).get(pk=portal_request.pk)
@@ -97,11 +97,14 @@ def review_portal_appointment_request(*, portal_request, reviewer, decision, dec
         raise ValidationError({"decision": "Choose accept or decline."})
     now = timezone.now()
     if decision == PortalAppointmentRequest.Status.ACCEPTED:
-        if not portal_request.requested_doctor_id:
-            raise ValidationError({"requested_doctor": "Assign a doctor before accepting this request."})
+        doctor = assigned_doctor or portal_request.requested_doctor
+        if doctor is None:
+            raise ValidationError({"assigned_doctor": "Assign a doctor before accepting this request."})
+        if not doctor.is_available:
+            raise ValidationError({"assigned_doctor": "The selected doctor is not available for scheduling."})
         appointment = Appointment(
             patient=portal_request.account.patient,
-            doctor=portal_request.requested_doctor,
+            doctor=doctor,
             appointment_date=portal_request.requested_for,
             duration_minutes=30,
             reason=portal_request.reason,
