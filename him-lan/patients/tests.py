@@ -245,6 +245,89 @@ class AppointmentTests(StaffTestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("appointment_date", form.errors)
 
+    def test_form_rejects_partially_overlapping_appointment(self):
+        from datetime import datetime
+        from django.utils import timezone
+
+        start = timezone.make_aware(datetime(2030, 1, 1, 10, 0))
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=self.doctor,
+            appointment_date=start,
+            duration_minutes=45,
+        )
+        form = AppointmentForm(data={
+            "patient": self.patient.pk,
+            "doctor": self.doctor.pk,
+            "appointment_date": "2030-01-01T10:30",
+            "duration_minutes": 30,
+            "status": Appointment.Status.SCHEDULED,
+            "reason": "",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("appointment_date", form.errors)
+
+    def test_adjacent_appointments_are_allowed(self):
+        from datetime import datetime
+        from django.utils import timezone
+
+        start = timezone.make_aware(datetime(2030, 1, 1, 10, 0))
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=self.doctor,
+            appointment_date=start,
+            duration_minutes=30,
+        )
+        form = AppointmentForm(data={
+            "patient": self.patient.pk,
+            "doctor": self.doctor.pk,
+            "appointment_date": "2030-01-01T10:30",
+            "duration_minutes": 30,
+            "status": Appointment.Status.SCHEDULED,
+            "reason": "",
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_appointment_duration_is_limited_to_five_through_240_minutes(self):
+        appointment = Appointment(
+            patient=self.patient,
+            doctor=self.doctor,
+            appointment_date="2030-01-01T10:00:00Z",
+            duration_minutes=4,
+        )
+        with self.assertRaises(ValidationError):
+            appointment.full_clean()
+
+        appointment.duration_minutes = 241
+        with self.assertRaises(ValidationError):
+            appointment.full_clean()
+
+    def test_api_rejects_partially_overlapping_appointment(self):
+        from datetime import datetime
+        from django.utils import timezone
+
+        start = timezone.make_aware(datetime(2030, 1, 1, 10, 0))
+        Appointment.objects.create(
+            patient=self.patient,
+            doctor=self.doctor,
+            appointment_date=start,
+            duration_minutes=45,
+        )
+        response = self.api_client.post(
+            reverse("api-appointment-list"),
+            {
+                "patient": self.patient.pk,
+                "doctor": self.doctor.pk,
+                "appointment_date": (start + timezone.timedelta(minutes=30)).isoformat(),
+                "duration_minutes": 30,
+                "status": Appointment.Status.SCHEDULED,
+                "reason": "Synthetic overlap test",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("appointment_date", response.data)
+
     def test_unavailable_doctor_fails_model_validation(self):
         self.doctor.is_available = False
         self.doctor.save()
