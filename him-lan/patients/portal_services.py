@@ -85,9 +85,7 @@ def cancel_portal_appointment_request(*, portal_request, account, reason):
 
 @transaction.atomic
 def review_portal_appointment_request(*, portal_request, reviewer, decision, decision_note="", assigned_doctor=None):
-    portal_request = PortalAppointmentRequest.objects.select_for_update().select_related(
-        "account__patient", "requested_doctor"
-    ).get(pk=portal_request.pk)
+    portal_request = PortalAppointmentRequest.objects.select_for_update().get(pk=portal_request.pk)
     if portal_request.status != PortalAppointmentRequest.Status.REQUESTED:
         raise ValidationError("This portal request has already been reviewed.")
     if decision not in {
