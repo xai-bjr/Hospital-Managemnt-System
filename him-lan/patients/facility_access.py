@@ -86,6 +86,7 @@ PATIENT_RELATION_LOOKUPS = {
     "imagingreport": "order__patient",
     "emergencyvisit": "patient",
     "emergencytriageassessment": "visit__patient",
+    "icuflowsheetentry": "admission__patient",
     "medicationstockmovement": "",
     "patientportalaccount": "patient",
     "portalappointmentrequest": "account__patient",
