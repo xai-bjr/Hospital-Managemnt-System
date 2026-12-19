@@ -6,6 +6,7 @@ from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Invoice, InvoiceItem,
     Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
     FacilityBranch, StaffFacilityScope, ImagingOrder, ImagingReport,
+    EmergencyTriageAssessment, EmergencyVisit,
     MedicationPrescriptionItem, MedicationStockMovement,
     Patient, PatientPortalAccount,
     PortalAppointmentRequest, StockMovement,
@@ -132,4 +133,14 @@ def audit_facility_branch_save(sender, instance, created, using, **kwargs):
 
 @receiver(post_save, sender=StaffFacilityScope)
 def audit_staff_facility_scope_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=EmergencyVisit)
+def audit_emergency_visit_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=EmergencyTriageAssessment)
+def audit_emergency_triage_save(sender, instance, created, using, **kwargs):
     create_audit_event(instance, "create" if created else "update", using=using)
