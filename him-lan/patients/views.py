@@ -499,7 +499,7 @@ def admission_discharge(request, pk):
 @staff_permission_required("patients.change_admission", require_patient_view=True)
 def admission_transfer(request, pk):
     admission = get_object_or_404(filter_patient_linked_queryset(request.user, Admission.objects.all()), pk=pk)
-    form = BedTransferForm(request.POST or None)
+    form = BedTransferForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             transfer_admission(
