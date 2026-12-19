@@ -36,7 +36,7 @@ from .forms import (
 )
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
-    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem, NursingObservation,
+    ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
     Patient, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
