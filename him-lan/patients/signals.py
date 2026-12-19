@@ -2,7 +2,12 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from .middleware import current_audit_context
-from .models import Admission, AdmissionTransfer, Appointment, AuditEvent, Invoice, InvoiceItem, Patient, StockMovement, SupplyItem, SupplyLot, VitalSign
+from .models import (
+    Admission, AdmissionTransfer, Appointment, AuditEvent, Invoice, InvoiceItem,
+    Medication, MedicationAdministration, MedicationBatch, MedicationPrescription,
+    MedicationPrescriptionItem, MedicationStockMovement, Patient, StockMovement,
+    SupplyItem, SupplyLot, VitalSign,
+)
 
 
 def create_audit_event(instance, action, *, using):
@@ -64,4 +69,34 @@ def audit_supply_lot_save(sender, instance, created, using, **kwargs):
 
 @receiver(post_save, sender=StockMovement)
 def audit_stock_movement_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=Medication)
+def audit_medication_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=MedicationBatch)
+def audit_medication_batch_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=MedicationPrescription)
+def audit_medication_prescription_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=MedicationPrescriptionItem)
+def audit_medication_prescription_item_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=MedicationStockMovement)
+def audit_medication_stock_movement_save(sender, instance, created, using, **kwargs):
+    create_audit_event(instance, "create" if created else "update", using=using)
+
+
+@receiver(post_save, sender=MedicationAdministration)
+def audit_medication_administration_save(sender, instance, created, using, **kwargs):
     create_audit_event(instance, "create" if created else "update", using=using)
