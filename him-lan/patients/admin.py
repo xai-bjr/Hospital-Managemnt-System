@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 
 from .models import (
     Admission, AdmissionTransfer, Appointment, AuditEvent, Bed, BillingCatalogItem,
-    ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge,
+    ClinicalEncounter, ClinicalEncounterAddendum, ClinicQueueEntry, Department, Doctor, EncounterCharge, NursingObservation,
     Invoice, InvoiceItem, InvoicePayment, LabOrder, LabOrderItem, LabTestCatalog,
     Patient, StockMovement, SupplyItem,
     SupplyLot, VitalSign, Ward,
@@ -416,6 +416,33 @@ class ClinicalEncounterAddendumAdmin(admin.ModelAdmin):
         field.name for field in ClinicalEncounterAddendum._meta.fields
     )
     date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(NursingObservation)
+class NursingObservationAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "admission", "recorded_at", "heart_rate_bpm",
+        "temperature_c", "oxygen_saturation_percent", "recorded_by",
+    )
+    list_filter = ("recorded_at", "admission__ward")
+    search_fields = (
+        "admission__patient__health_id",
+        "admission__patient__first_name",
+        "admission__patient__last_name",
+        "recorded_by__username",
+    )
+    list_select_related = ("admission", "admission__patient", "recorded_by")
+    readonly_fields = tuple(field.name for field in NursingObservation._meta.fields)
+    date_hierarchy = "recorded_at"
 
     def has_add_permission(self, request):
         return False
