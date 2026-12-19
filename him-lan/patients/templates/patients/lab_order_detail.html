@@ -23,12 +23,13 @@
           <div class="col-md-4"><span class="text-muted">Reference text:</span> {{ item.reference_range_snapshot|default:"Not configured" }}</div>
         </div>
         {% if can_view_results %}
-          {% if item.status == "Resulted" or item.status == "Verified" %}
+          {% if item.status == "Verified" or item.status == "Resulted" and can_view_unverified_results %}
             <div class="bg-light rounded p-3 mt-3">
               <div class="d-flex flex-wrap justify-content-between gap-2"><strong>Result entered</strong><span class="small text-muted">{{ item.resulted_at|date:"d M Y H:i" }} · {{ item.resulted_by|default:"Unknown user" }}</span></div>
               <div class="mt-2">{{ item.result_value|linebreaks }}</div>
               {% if item.result_notes %}<div class="small text-muted">{{ item.result_notes|linebreaks }}</div>{% endif %}
               {% if item.status == "Verified" %}<div class="border-top pt-2 mt-2 small text-success">Verified by {{ item.verified_by|default:"Unknown user" }} · {{ item.verified_at|date:"d M Y H:i" }}</div>{% else %}<div class="border-top pt-2 mt-2 small text-warning">Awaiting independent verification.</div>{% endif %}
+          {% elif item.status == "Resulted" and can_view_results %}<div class="bg-light rounded p-3 mt-3 small text-warning">A result has been entered and is awaiting independent verification. Values are not displayed to clinicians before verification.</div>
             </div>
           {% endif %}
         {% endif %}
