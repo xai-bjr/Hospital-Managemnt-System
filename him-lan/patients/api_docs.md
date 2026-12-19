@@ -20,8 +20,9 @@ Base path: `/api/v1/`. Authentication uses Django staff sessions. Browser reques
 | `clinic-queue/` | GET, POST | `view_clinicqueueentry`, `add_clinicqueueentry` |
 | `clinic-queue/{id}/call/`, `start/`, `cancel/`, `no-show/` | POST | `change_clinicqueueentry` |
 | `clinical-encounters/` | GET | `view_clinicalencounter` |
-| `clinical-encounters/{id}/` | GET, PATCH | `view_clinicalencounter`, `change_clinicalencounter` |
-| `clinical-encounters/{id}/sign/` | POST | `change_clinicalencounter` |
+| `clinical-encounters/{id}/` | GET | `view_clinicalencounter` plus `view_patient` |
+| `clinical-encounters/{id}/save-draft/` | POST | `change_clinicalencounter` plus `view_patient` |
+| `clinical-encounters/{id}/sign/` | POST | `change_clinicalencounter` plus `view_patient` |
 
 DELETE is disabled for every resource. Admission records are changed only through transfer and discharge actions; clients cannot directly change admission status, ward or bed. Invoices and facility reference resources are read-only through this API.
 
@@ -141,7 +142,7 @@ Queue actions:
 - POST /api/v1/clinic-queue/{id}/cancel/
 - POST /api/v1/clinic-queue/{id}/no-show/
 
-A consultation start creates a draft encounter. Update its clinician-entered sections with PATCH /api/v1/clinical-encounters/{id}/. Sign with POST /api/v1/clinical-encounters/{id}/sign/. Signing requires non-empty assessment and plan fields, marks the linked scheduled appointment completed, and completes the linked queue ticket. A signed encounter cannot be edited through the service, UI or API.
+The queue list defaults to the current Asia/Karachi local date; pass date=YYYY-MM-DD to select another day and optionally doctor=<id> to filter one doctor. A consultation start creates a draft encounter. Update its clinician-entered sections with POST /api/v1/clinical-encounters/{id}/save-draft/. Sign with POST /api/v1/clinical-encounters/{id}/sign/. Signing requires non-empty assessment and plan fields, marks the linked scheduled appointment completed, and completes the linked queue ticket. A signed encounter cannot be edited through the service, UI or API.
 
 The queue lifecycle is deliberately constrained: Waiting → Called → In consultation → Completed. Waiting or Called tickets may instead become Cancelled or No-show. A queue ticket cannot be completed until its encounter is signed. Cancelling or marking a no-show updates a still-scheduled linked appointment so its doctor time slot is released.
 
