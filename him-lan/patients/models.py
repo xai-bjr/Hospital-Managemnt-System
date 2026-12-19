@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -2654,3 +2655,223 @@ class ICUFlowSheetEntry(models.Model):
 
     def __str__(self):
         return f"{self.get_parameter_display()} · admission #{self.admission_id}"
+
+
+class OperatingTheatre(models.Model):
+    """A manually scheduled operating-room resource assigned to a facility."""
+
+    branch = models.ForeignKey(
+        FacilityBranch, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="operating_theatres",
+    )
+    department = models.ForeignKey(
+        Department, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="operating_theatres",
+    )
+    name = models.CharField(max_length=120)
+    location = models.CharField(max_length=180, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("branch__name", "name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("branch", "name"),
+                name="operating_theatre_branch_name_uniq",
+            ),
+        ]
+        permissions = [
+            ("manage_operatingtheatre", "Can manage operating theatre resources"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.department_id and self.department.branch_id != self.branch_id:
+            raise ValidationError({
+                "department": "The theatre department must belong to its selected branch."
+            })
+
+    def __str__(self):
+        return f"{self.name} ({self.branch.code if self.branch_id else 'Unassigned'})"
+
+
+class SurgicalCase(models.Model):
+    """Scheduling and staff-attested checklist record; not a clinical decision tool."""
+
+    class Status(models.TextChoices):
+        PLANNED = "Planned", "Planned"
+        PREPARATION = "Preparation", "Pre-operative preparation"
+        IN_THEATRE = "In Theatre", "In theatre"
+        RECOVERY = "Recovery", "Recovery"
+        COMPLETED = "Completed", "Completed"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="surgical_cases"
+    )
+    theatre = models.ForeignKey(
+        OperatingTheatre, on_delete=models.PROTECT, related_name="surgical_cases"
+    )
+    surgeon = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="surgical_cases_as_surgeon"
+    )
+    anaesthetist = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="surgical_cases_as_anaesthetist",
+    )
+    planned_start = models.DateTimeField(db_index=True)
+    planned_duration_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(720)],
+    )
+    procedure_name = models.CharField(max_length=180)
+    clinical_indication = models.TextField()
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PLANNED, db_index=True
+    )
+    patient_identity_confirmed = models.BooleanField(default=False)
+    consent_record_reviewed = models.BooleanField(default=False)
+    procedure_and_site_confirmed = models.BooleanField(default=False)
+    anaesthesia_review_recorded = models.BooleanField(default=False)
+    blood_plan_reviewed = models.BooleanField(default=False)
+    checklist_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_surgical_checklists_reviewed",
+    )
+    checklist_reviewed_at = models.DateTimeField(null=True, blank=True)
+    actual_start = models.DateTimeField(null=True, blank=True)
+    actual_end = models.DateTimeField(null=True, blank=True)
+    procedure_summary = models.TextField(blank=True)
+    recovery_handover_note = models.TextField(blank=True)
+    cancellation_reason = models.TextField(blank=True)
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_surgical_cases_completed",
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_surgical_cases_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("planned_start", "pk")
+        indexes = [
+            models.Index(fields=("theatre", "planned_start"), name="surg_theatre_start_idx"),
+            models.Index(fields=("patient", "planned_start"), name="surg_patient_start_idx"),
+            models.Index(fields=("status", "planned_start"), name="surg_status_start_idx"),
+        ]
+
+    @property
+    def planned_end(self):
+        return self.planned_start + timedelta(minutes=self.planned_duration_minutes)
+
+    @property
+    def checklist_complete(self):
+        return all((
+            self.patient_identity_confirmed,
+            self.consent_record_reviewed,
+            self.procedure_and_site_confirmed,
+            self.anaesthesia_review_recorded,
+            self.blood_plan_reviewed,
+            self.checklist_reviewed_by_id,
+            self.checklist_reviewed_at,
+        ))
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if not self.procedure_name.strip():
+            errors["procedure_name"] = "Record the planned procedure."
+        if not self.clinical_indication.strip():
+            errors["clinical_indication"] = "Record the clinician-entered indication."
+        if self.patient_id and self.theatre_id and self.patient.branch_id and self.theatre.branch_id:
+            if self.patient.branch_id != self.theatre.branch_id:
+                errors["theatre"] = "The theatre must belong to the patient's assigned branch."
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "An inactive patient cannot be scheduled for surgery."
+        if self.planned_start and self.theatre_id and self.planned_duration_minutes:
+            active_statuses = (
+                self.Status.PLANNED, self.Status.PREPARATION,
+                self.Status.IN_THEATRE, self.Status.RECOVERY,
+            )
+            conflicts = SurgicalCase.objects.filter(
+                theatre_id=self.theatre_id, status__in=active_statuses,
+                planned_start__lt=self.planned_end,
+            ).exclude(pk=self.pk)
+            for existing in conflicts.only("planned_start", "planned_duration_minutes"):
+                existing_end = existing.planned_start + timedelta(
+                    minutes=existing.planned_duration_minutes
+                )
+                if self.planned_start < existing_end:
+                    errors["planned_start"] = (
+                        "This theatre already has a case in the selected time window."
+                    )
+                    break
+        if self.status in {self.Status.IN_THEATRE, self.Status.RECOVERY, self.Status.COMPLETED}:
+            if not self.checklist_complete:
+                errors["status"] = "The five-item staff-attested pre-operative checklist must be reviewed before proceeding."
+        if self.status in {self.Status.RECOVERY, self.Status.COMPLETED}:
+            if not self.actual_start or not self.procedure_summary.strip():
+                errors["procedure_summary"] = "Record the actual start and procedure summary before recovery."
+        if self.status == self.Status.COMPLETED and not (
+            self.actual_end and self.completed_by_id and self.completed_at
+            and self.recovery_handover_note.strip()
+        ):
+            errors["recovery_handover_note"] = "Completion requires an attributed recovery handover and completion time."
+        if self.status == self.Status.CANCELLED and not self.cancellation_reason.strip():
+            errors["cancellation_reason"] = "Record why the planned case was cancelled."
+        if self.actual_start and self.actual_end and self.actual_end < self.actual_start:
+            errors["actual_end"] = "The actual end cannot precede the actual start."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = SurgicalCase.objects.filter(pk=self.pk).values_list(
+                "status", flat=True
+            ).first()
+            if (
+                previous is not None and previous != self.status
+                and not getattr(self, "_allow_status_transition", False)
+            ):
+                raise ValidationError(
+                    "Surgical case status must change through its workflow service."
+                )
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.procedure_name} · {self.patient} · {self.planned_start:%Y-%m-%d %H:%M}"
+
+
+class SurgicalCaseEvent(models.Model):
+    surgical_case = models.ForeignKey(
+        SurgicalCase, on_delete=models.PROTECT, related_name="events"
+    )
+    from_status = models.CharField(max_length=16, blank=True)
+    to_status = models.CharField(max_length=16)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_surgical_case_events",
+    )
+    note = models.TextField(blank=True)
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("occurred_at", "pk")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Surgical case event history is append-only.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Surgical case event history cannot be deleted.")
+
+    def __str__(self):
+        return f"Surgical case #{self.surgical_case_id}: {self.from_status} → {self.to_status}"
