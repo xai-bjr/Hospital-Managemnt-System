@@ -231,6 +231,8 @@ PATIENT_RELATION_LOOKUPS = {
     "emergencyvisit": "patient",
     "emergencytriageassessment": "visit__patient",
     "icuflowsheetentry": "admission__patient",
+    "surgicalcase": "patient",
+    "surgicalcaseevent": "surgical_case__patient",
     "clinicalencounteraddendum": "encounter__patient",
     "medicationstockmovement": "",
     "patientportalaccount": "patient",
