@@ -1,11 +1,12 @@
 """Staff web views for pharmacy catalogue, prescriptions and eMAR entries."""
+from datetime import timedelta
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Sum
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 
 from .decorators import staff_permission_required
 from .models import (
@@ -60,7 +61,7 @@ def pharmacy_dashboard(request):
         medication__is_active=True,
         quantity_on_hand__gt=0,
         expiry_date__isnull=False,
-        expiry_date__lte=today + timezone.timedelta(days=60),
+        expiry_date__lte=today + timedelta(days=60),
     ).select_related("medication").order_by("expiry_date")[:50]
     movements = MedicationStockMovement.objects.select_related(
         "batch", "batch__medication", "actor", "prescription_item"
@@ -237,7 +238,7 @@ def medication_prescription_sign(request, pk):
                 allergy_review_note=form.cleaned_data["allergy_review_note"],
             )
         except ValidationError as exc:
-            _add_errors(form, exc)
+            messages.error(request, "; ".join(exc.messages))
         else:
             messages.success(request, "Prescription signed. Pharmacy dispensing is now enabled.")
             return redirect("medication_prescription_detail", pk=pk)
