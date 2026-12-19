@@ -305,6 +305,52 @@ class ReferralCoordinationTests(StaffTestCase):
             )
         self.assertEqual(referral.events.count(), 2)
 
+    def test_referral_status_cannot_be_changed_directly_on_model(self):
+        referral = self.create_referral()
+        referral.status = Referral.Status.SENT
+        referral.sent_at = timezone.now()
+        with self.assertRaises(ValidationError):
+            referral.save()
+        referral.refresh_from_db()
+        self.assertEqual(referral.status, Referral.Status.DRAFT)
+
+    def test_cancel_after_acceptance_retains_handoff_timestamps(self):
+        from .referral_services import transition_referral
+
+        referral = self.create_referral()
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.SENT,
+            actor=self.staff,
+        )
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.ACCEPTED,
+            actor=self.staff,
+        )
+        accepted_at = referral.accepted_at
+        referral = transition_referral(
+            referral=referral,
+            target_status=Referral.Status.CANCELLED,
+            actor=self.staff,
+            notes="Synthetic cancellation after acceptance.",
+        )
+        self.assertEqual(referral.status, Referral.Status.CANCELLED)
+        self.assertIsNotNone(referral.sent_at)
+        self.assertEqual(referral.accepted_at, accepted_at)
+        self.assertIsNotNone(referral.cancelled_at)
+
+    def test_referral_event_is_immutable(self):
+        referral = self.create_referral()
+        event = referral.events.first()
+        event.notes = "Attempted history overwrite."
+        with self.assertRaises(ValidationError):
+            event.save()
+        with self.assertRaises(ValidationError):
+            event.delete()
+        event.refresh_from_db()
+        self.assertEqual(event.notes, "Referral draft created.")
+
     def test_referral_rejects_encounter_for_a_different_patient(self):
         encounter = ClinicalEncounter.objects.create(
             patient=self.other_patient,
