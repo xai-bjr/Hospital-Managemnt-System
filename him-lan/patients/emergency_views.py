@@ -6,6 +6,7 @@ from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .decorators import staff_permission_required
+from .facility_access import filter_patient_linked_queryset
 from .emergency_forms import EmergencyTransitionForm, EmergencyTriageForm, EmergencyVisitForm
 from .emergency_services import (
     create_emergency_visit, record_emergency_triage, transition_emergency_visit,
@@ -76,9 +77,12 @@ def emergency_visit_add(request):
 @staff_permission_required("patients.view_emergencyvisit", require_patient_view=True)
 def emergency_visit_detail(request, pk):
     visit = get_object_or_404(
-        EmergencyVisit.objects.select_related(
-            "patient", "assigned_doctor", "admission", "created_by", "closed_by"
-        ).prefetch_related("triage_assessments__assessed_by"),
+        filter_patient_linked_queryset(
+            request.user,
+            EmergencyVisit.objects.select_related(
+                "patient", "assigned_doctor", "admission", "created_by", "closed_by"
+            ).prefetch_related("triage_assessments__assessed_by"),
+        ),
         pk=pk,
     )
     _audit(request, "patients.emergencyvisit", visit.pk)
@@ -103,7 +107,7 @@ def emergency_visit_detail(request, pk):
 def emergency_triage_add(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    visit = get_object_or_404(EmergencyVisit, pk=pk)
+    visit = get_object_or_404(filter_patient_linked_queryset(request.user, EmergencyVisit.objects.all()), pk=pk)
     form = EmergencyTriageForm(request.POST)
     if form.is_valid():
         try:
