@@ -1735,3 +1735,182 @@ class LaboratoryWorkflowTests(StaffTestCase):
                 tests=[self.test_a, self.test_a], actor=self.staff,
             )
         self.assertEqual(LabOrder.objects.count(), 0)
+
+
+
+class NursingObservationWorkflowTests(StaffTestCase):
+    def setUp(self):
+        super().setUp()
+        from .services import admit_patient
+
+        self.patient = Patient.objects.create(
+            first_name="Nursing", last_name="Synthetic Patient"
+        )
+        self.ward = Ward.objects.create(
+            name="Nursing Test Ward",
+            ward_type=Ward.WardType.GENERAL,
+            capacity=2,
+        )
+        self.bed = Bed.objects.create(ward=self.ward, bed_number="N-01")
+        self.admission = admit_patient(
+            patient=self.patient,
+            bed=self.bed,
+            actor=self.staff,
+            reason="Synthetic nursing workflow test",
+        )
+
+    def observation_data(self):
+        return {
+            "temperature_c": Decimal("36.8"),
+            "heart_rate_bpm": 72,
+            "respiratory_rate_bpm": 16,
+            "systolic_bp_mmhg": 118,
+            "diastolic_bp_mmhg": 76,
+            "oxygen_saturation_percent": Decimal("98.00"),
+            "pain_score": 2,
+            "notes": "Synthetic observation entry.",
+        }
+
+    def test_service_records_attributed_observation_and_audit_event(self):
+        from .nursing_services import record_nursing_observation
+
+        observation = record_nursing_observation(
+            admission=self.admission,
+            actor=self.staff,
+            cleaned_data=self.observation_data(),
+        )
+        self.assertEqual(observation.admission, self.admission)
+        self.assertEqual(observation.recorded_by, self.staff)
+        self.assertEqual(observation.heart_rate_bpm, 72)
+        self.assertTrue(AuditEvent.objects.filter(
+            actor=self.staff,
+            action="create",
+            model_label="patients.nursingobservation",
+            object_pk=str(observation.pk),
+        ).exists())
+
+    def test_observation_rejects_missing_measurements_and_notes(self):
+        observation = NursingObservation(
+            admission=self.admission,
+            recorded_by=self.staff,
+        )
+        with self.assertRaises(ValidationError):
+            observation.full_clean()
+
+    def test_blood_pressure_values_must_be_a_valid_pair(self):
+        data = self.observation_data()
+        data["diastolic_bp_mmhg"] = None
+        observation = NursingObservation(
+            admission=self.admission,
+            recorded_by=self.staff,
+            **data,
+        )
+        with self.assertRaises(ValidationError):
+            observation.full_clean()
+
+        data = self.observation_data()
+        data["systolic_bp_mmhg"] = 70
+        data["diastolic_bp_mmhg"] = 90
+        observation = NursingObservation(
+            admission=self.admission,
+            recorded_by=self.staff,
+            **data,
+        )
+        with self.assertRaises(ValidationError):
+            observation.full_clean()
+
+    def test_observation_is_immutable_through_model_save_and_delete(self):
+        from .nursing_services import record_nursing_observation
+
+        observation = record_nursing_observation(
+            admission=self.admission,
+            actor=self.staff,
+            cleaned_data=self.observation_data(),
+        )
+        observation.notes = "Attempted overwrite."
+        with self.assertRaises(ValidationError):
+            observation.save()
+        with self.assertRaises(ValidationError):
+            observation.delete()
+        observation.refresh_from_db()
+        self.assertEqual(observation.notes, "Synthetic observation entry.")
+
+    def test_web_nursing_station_and_observation_form(self):
+        self.assertEqual(
+            self.client.get(reverse("nursing_station")).status_code,
+            200,
+        )
+        response = self.client.post(
+            reverse("nursing_observation_add", args=[self.admission.pk]),
+            {
+                "temperature_c": "36.8",
+                "heart_rate_bpm": "72",
+                "respiratory_rate_bpm": "16",
+                "systolic_bp_mmhg": "118",
+                "diastolic_bp_mmhg": "76",
+                "oxygen_saturation_percent": "98.00",
+                "pain_score": "2",
+                "notes": "Synthetic browser nursing note.",
+            },
+        )
+        self.assertRedirects(
+            response,
+            reverse("admission_detail", args=[self.admission.pk]),
+        )
+        self.assertEqual(NursingObservation.objects.filter(
+            admission=self.admission
+        ).count(), 1)
+        detail = self.client.get(
+            reverse("admission_detail", args=[self.admission.pk])
+        )
+        self.assertContains(detail, "Synthetic browser nursing note.")
+        self.assertContains(detail, "36.8")
+
+    def test_api_create_list_and_disallow_update_delete(self):
+        created = self.api_client.post(
+            reverse("api-nursing-observation-list"),
+            {
+                "admission": self.admission.pk,
+                "temperature_c": "36.7",
+                "heart_rate_bpm": 70,
+                "notes": "Synthetic API nursing observation.",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        observation_id = created.data["id"]
+        self.assertEqual(created.data["recorded_by"], self.staff.pk)
+
+        listed = self.api_client.get(
+            reverse("api-nursing-observation-list"),
+            {"admission": self.admission.pk},
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.data["count"], 1)
+
+        updated = self.api_client.patch(
+            reverse("api-nursing-observation-detail", args=[observation_id]),
+            {"notes": "Attempt to overwrite"},
+            format="json",
+        )
+        deleted = self.api_client.delete(
+            reverse("api-nursing-observation-detail", args=[observation_id])
+        )
+        self.assertEqual(updated.status_code, 405)
+        self.assertEqual(deleted.status_code, 405)
+
+    def test_discharged_admission_rejects_new_observation(self):
+        from .services import discharge_admission
+        from .nursing_services import record_nursing_observation
+
+        discharge_admission(
+            admission=self.admission,
+            actor=self.staff,
+            discharge_summary="Synthetic discharge",
+        )
+        with self.assertRaises(ValidationError):
+            record_nursing_observation(
+                admission=self.admission,
+                actor=self.staff,
+                cleaned_data=self.observation_data(),
+            )
