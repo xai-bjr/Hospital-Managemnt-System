@@ -8,7 +8,7 @@ from patients.api_views import (
     AdmissionViewSet, AppointmentViewSet, BedViewSet, DepartmentViewSet,
     DoctorViewSet, InvoiceViewSet, PatientViewSet, VitalSignViewSet, WardViewSet,
 )
-from patients.auth_forms import StaffAuthenticationForm
+from patients.auth_forms import PatientPortalAuthenticationForm, StaffAuthenticationForm
 from patients.clinic_api_views import ClinicQueueViewSet, ClinicalEncounterViewSet
 from patients.nursing_api_views import NursingObservationViewSet
 from patients.referral_api_views import ReferralViewSet
@@ -42,6 +42,7 @@ urlpatterns = [
         "accounts/portal-login/",
         auth_views.LoginView.as_view(
             template_name="registration/portal_login.html",
+            authentication_form=PatientPortalAuthenticationForm,
             next_page="patient_portal_dashboard",
         ),
         name="portal_login",
