@@ -6,7 +6,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from .models import (
-    Appointment, ClinicalEncounter, ClinicQueueEntry, Department, Doctor, Patient,
+    Appointment, ClinicalEncounter, ClinicalEncounterAddendum,
+    ClinicQueueEntry, Department, Doctor, Patient,
 )
 
 
@@ -19,6 +20,7 @@ WORKFLOW_PERMISSIONS = (
     "view_clinicalencounter",
     "add_clinicalencounter",
     "change_clinicalencounter",
+    "add_clinicalencounteraddendum",
 )
 
 
@@ -210,6 +212,92 @@ class ClinicWorkflowApiTests(TestCase):
         client.force_authenticate(reader)
 
         response = client.get(reverse("clinic_queue"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_signed_encounter_addendum_is_separate_and_append_only(self):
+        checked_in = self.client.post(
+            reverse("api-clinic-queue-list"),
+            {
+                "patient": self.patient.pk,
+                "doctor": self.doctor.pk,
+                "reason": "Synthetic addendum visit",
+            },
+            format="json",
+        )
+        entry_id = checked_in.data["id"]
+        self.client.post(
+            reverse("api-clinic-queue-call", args=[entry_id]), {}, format="json"
+        )
+        started = self.client.post(
+            reverse("api-clinic-queue-start", args=[entry_id]), {}, format="json"
+        )
+        encounter_id = started.data["encounter_id"]
+        self.client.patch(
+            reverse("api-clinical-encounter-detail", args=[encounter_id]),
+            {
+                "assessment": "Original signed assessment",
+                "plan": "Original signed plan",
+            },
+            format="json",
+        )
+        signed = self.client.post(
+            reverse("api-clinical-encounter-sign", args=[encounter_id]),
+            {},
+            format="json",
+        )
+        self.assertEqual(signed.status_code, 200, signed.data)
+
+        created = self.client.post(
+            reverse("api-clinical-encounter-addenda", args=[encounter_id]),
+            {
+                "reason": "Clarification recorded after signing",
+                "content": "The clinician adds a separate synthetic clarification.",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["authored_by"], self.staff.pk)
+        self.assertEqual(ClinicalEncounterAddendum.objects.filter(
+            encounter_id=encounter_id
+        ).count(), 1)
+
+        listed = self.client.get(
+            reverse("api-clinical-encounter-addenda", args=[encounter_id])
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(
+            listed.data[0]["reason"],
+            "Clarification recorded after signing",
+        )
+
+        encounter = ClinicalEncounter.objects.get(pk=encounter_id)
+        self.assertEqual(encounter.assessment, "Original signed assessment")
+        self.assertEqual(encounter.plan, "Original signed plan")
+        addendum = ClinicalEncounterAddendum.objects.get(encounter=encounter)
+        with self.assertRaises(Exception):
+            addendum.save()
+        with self.assertRaises(Exception):
+            addendum.delete()
+
+    def test_encounter_addendum_api_requires_patient_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="addendum-only-reader",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=(
+                "view_clinicalencounter",
+                "add_clinicalencounteraddendum",
+            ),
+        ))
+        client = APIClient()
+        client.force_authenticate(reader)
+        response = client.get(
+            reverse("api-clinical-encounter-addenda", args=[1])
+        )
         self.assertEqual(response.status_code, 403)
 
     def test_signed_encounter_cannot_be_edited_through_api(self):
