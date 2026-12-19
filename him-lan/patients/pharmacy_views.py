@@ -151,7 +151,7 @@ def medication_prescription_list(request):
 
 @staff_permission_required("patients.add_medicationprescription", require_patient_view=True)
 def medication_prescription_add(request):
-    form = MedicationPrescriptionForm(request.POST or None)
+    form = MedicationPrescriptionForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             prescription = create_medication_prescription(
