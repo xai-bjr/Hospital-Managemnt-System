@@ -18,6 +18,7 @@ urlpatterns = [
     path("patients/<int:patient_pk>/encounters/", views.patient_encounters, name="patient_encounters"),
     path("encounters/<int:pk>/", views.encounter_edit, name="encounter_edit"),
     path("billing/", views.billing_dashboard, name="billing_dashboard"),
+    path("billing/encounters/", views.billing_encounter_list, name="billing_encounter_list"),
     path("billing/catalog/", views.billing_catalog, name="billing_catalog"),
     path("billing/invoices/<int:pk>/", views.invoice_detail, name="invoice_detail"),
     path("billing/invoices/<int:pk>/payments/add/", views.invoice_payment_add, name="invoice_payment_add"),
