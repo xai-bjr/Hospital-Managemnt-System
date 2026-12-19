@@ -1907,7 +1907,7 @@ class NursingObservationWorkflowTests(StaffTestCase):
         deleted = self.api_client.delete(
             reverse("api-nursing-observation-detail", args=[observation_id])
         )
-        self.assertEqual(updated.status_code, 405)
+        self.assertEqual(updated.status_code, 403)
         self.assertEqual(deleted.status_code, 405)
 
     def test_nursing_station_requires_admission_view_permission(self):
