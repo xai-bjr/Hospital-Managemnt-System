@@ -1,9 +1,10 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -216,6 +217,11 @@ class Appointment(models.Model):
         Doctor, on_delete=models.PROTECT, related_name="appointments"
     )
     appointment_date = models.DateTimeField()
+    duration_minutes = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(5), MaxValueValidator(240)],
+        help_text="Scheduled slot duration in minutes (5 to 240).",
+    )
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.SCHEDULED
     )
@@ -232,6 +238,10 @@ class Appointment(models.Model):
                 condition=Q(status="Scheduled"),
                 name="uniq_scheduled_doctor_slot",
             ),
+            models.CheckConstraint(
+                condition=Q(duration_minutes__gte=5, duration_minutes__lte=240),
+                name="appointment_duration_range",
+            ),
         ]
 
     def clean(self):
@@ -241,17 +251,22 @@ class Appointment(models.Model):
         errors = {}
         if self.doctor_id and not self.doctor.is_available:
             errors["doctor"] = "This doctor is not marked available for scheduling."
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot be scheduled."
         if self.doctor_id and self.appointment_date:
-            conflicts = Appointment.objects.filter(
+            from .appointment_utils import find_appointment_conflict
+
+            conflict = find_appointment_conflict(
                 doctor_id=self.doctor_id,
-                appointment_date=self.appointment_date,
-                status=self.Status.SCHEDULED,
+                starts_at=self.appointment_date,
+                duration_minutes=self.duration_minutes,
+                exclude_pk=self.pk,
             )
-            if self.pk:
-                conflicts = conflicts.exclude(pk=self.pk)
-            if conflicts.exists():
+            if conflict:
                 errors["appointment_date"] = (
-                    "This doctor already has a scheduled appointment at that time."
+                    f"This slot overlaps appointment #{conflict.pk} "
+                    f"({conflict.appointment_date:%Y-%m-%d %H:%M} for "
+                    f"{conflict.duration_minutes} minutes)."
                 )
         if errors:
             raise ValidationError(errors)
