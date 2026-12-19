@@ -220,9 +220,9 @@ def patient_detail(request, pk):
     return render(request, "patients/patient_detail.html", context)
 
 
-@staff_permission_required("patients.add_patient")
+@staff_permission_required("patients.add_patient", require_patient_view=True)
 def patient_add(request):
-    form = PatientForm(request.POST or None)
+    form = PatientForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         patient = form.save()
         messages.success(request, f"Patient registered with health ID {patient.health_id}.")
@@ -230,11 +230,11 @@ def patient_add(request):
     return render(request, "patients/patient_form.html", {"form": form})
 
 
-@staff_permission_required("patients.change_patient")
+@staff_permission_required("patients.change_patient", require_patient_view=True)
 def patient_edit(request, pk):
     patient = get_object_or_404(filter_patient_linked_queryset(request.user, Patient.objects.all()), pk=pk, is_active=True)
     record_view_event(request, "patients.patient", patient.pk)
-    form = PatientForm(request.POST or None, instance=patient)
+    form = PatientForm(request.POST or None, instance=patient, user=request.user)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Patient record updated.")
@@ -293,7 +293,7 @@ def appointment_list(request):
 
 @staff_permission_required("patients.add_appointment", require_patient_view=True)
 def appointment_add(request):
-    form = AppointmentForm(request.POST or None)
+    form = AppointmentForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             save_appointment(appointment=form.save(commit=False))
@@ -314,7 +314,7 @@ def appointment_add(request):
 def appointment_edit(request, pk):
     appointment = get_object_or_404(filter_patient_linked_queryset(request.user, Appointment.objects.all()), pk=pk)
     record_view_event(request, "patients.appointment", appointment.pk)
-    form = AppointmentForm(request.POST or None, instance=appointment)
+    form = AppointmentForm(request.POST or None, instance=appointment, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             save_appointment(appointment=form.save(commit=False))
@@ -356,7 +356,7 @@ def admission_list(request):
 
 @staff_permission_required("patients.add_admission", require_patient_view=True)
 def admission_add(request):
-    form = AdmissionForm(request.POST or None)
+    form = AdmissionForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             admission = admit_patient(
