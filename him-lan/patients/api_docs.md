@@ -149,3 +149,36 @@ A signed note is never edited in place. To append a separately attributed addend
 The queue lifecycle is deliberately constrained: Waiting → Called → In consultation → Completed. Waiting or Called tickets may instead become Cancelled or No-show. A queue ticket cannot be completed until its encounter is signed. Cancelling or marking a no-show updates a still-scheduled linked appointment so its doctor time slot is released.
 
 This is a staff-operated administrative workflow, not a triage algorithm, clinical recommendation engine or real-time electronic health record. Row-level access restrictions, tamper-proof audit storage, and production clinical validation are not implemented. Addenda are append-only through the application, but this alone is not a tamper-proof legal record system.
+
+## Inpatient nursing observations
+
+The nursing station is available at `/nursing/` to staff with `view_patient`, `view_admission` and `view_nursingobservation`. Recording an observation requires `add_nursingobservation` as well. The HIMS Nursing role is provisioned for these permissions; administrators must assign the group deliberately.
+
+- GET `/api/v1/nursing-observations/?admission=<id>` lists observations for an admission.
+- GET `/api/v1/nursing-observations/<id>/` retrieves one observation.
+- POST `/api/v1/nursing-observations/` creates an observation.
+
+Example request:
+
+```http
+POST /api/v1/nursing-observations/
+Content-Type: application/json
+X-CSRFToken: <csrf-token>
+Cookie: sessionid=<staff-session>; csrftoken=<csrf-token>
+
+{
+  "admission": 24,
+  "temperature_c": "36.8",
+  "heart_rate_bpm": 72,
+  "respiratory_rate_bpm": 16,
+  "systolic_bp_mmhg": 118,
+  "diastolic_bp_mmhg": 76,
+  "oxygen_saturation_percent": "98.00",
+  "pain_score": 2,
+  "notes": "Synthetic observation note"
+}
+```
+
+The observation is attributed to the authenticated user and timestamped by the server. It must be linked to an active admission. Values are checked for basic input ranges and paired blood-pressure entries; these checks do not define clinical normal ranges or provide interpretation. Observations cannot be updated or deleted through the application or API. A correction is another attributed observation with an explanatory note. The endpoints require patient and admission view access; creation additionally requires `add_nursingobservation`. The API does not expose PATCH, PUT or DELETE.
+
+This is a manual documentation workflow, not an electronic bedside device integration, nursing task manager, medication administration record, ICU flowsheet, clinical alert system or validated care process.
