@@ -86,6 +86,10 @@ This is a deployment configuration foundation, not a certified hospital deployme
 - Complete threat modeling, penetration testing, legal/privacy review, and clinical workflow validation.
 - Connect external integrations only after the vendor protocol, credentials, data-sharing agreement and security assessment have been approved.
 
+## Production LAN and VPN Compose profile
+
+A separate production Compose profile now exists at `docker-compose.production.yml`, with Gunicorn, Nginx TLS termination, a private application network and an externally managed PostgreSQL database using `sslmode=verify-full`. Follow [deploy/LINUX_SERVER_DEPLOYMENT.md](deploy/LINUX_SERVER_DEPLOYMENT.md) for certificate preparation, environment configuration, controlled migrations, firewall restrictions and LAN/VPN access. The profile does not publish Django or PostgreSQL ports. Production secrets and TLS files are excluded from Docker build context and Git.
+
 ## Health endpoints
 
 - `/health/live/` checks that Django can answer a request.
