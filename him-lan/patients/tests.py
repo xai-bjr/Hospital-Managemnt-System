@@ -1049,3 +1049,36 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
         self.assertIn("add_clinicalencounter", codenames)
         self.assertIn("change_clinicalencounter", codenames)
         self.assertIn("change_clinicqueueentry", codenames)
+
+
+    def test_signing_linked_visit_completes_scheduled_appointment(self):
+        from django.utils import timezone
+        from .clinic_services import (
+            check_in_patient, save_encounter_draft, sign_clinical_encounter,
+            transition_queue_entry,
+        )
+
+        appointment = Appointment.objects.create(
+            patient=self.patient, doctor=self.doctor,
+            appointment_date=timezone.now(),
+        )
+        entry = check_in_patient(
+            patient=self.patient, doctor=self.doctor, actor=self.staff,
+            appointment=appointment,
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.CALLED,
+            actor=self.staff,
+        )
+        transition_queue_entry(
+            queue_entry=entry, target_status=ClinicQueueEntry.Status.IN_CONSULTATION,
+            actor=self.staff,
+        )
+        encounter = ClinicalEncounter.objects.get(queue_entry=entry)
+        encounter = save_encounter_draft(
+            encounter=encounter, actor=self.staff,
+            cleaned_data={"assessment": "Synthetic assessment", "plan": "Synthetic plan"},
+        )
+        sign_clinical_encounter(encounter=encounter, actor=self.staff)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.Status.COMPLETED)
