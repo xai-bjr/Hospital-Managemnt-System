@@ -66,8 +66,8 @@ Every numbered item below has an explicit status. “Partially implemented” de
 44. **Barcode sample tracking:** **Status: Partially implemented — each manually ordered test receives a unique accession number and records specimen type, collection actor/time and processing status. Barcode printing/scanning, tube labels and disposal workflow are not implemented.** Track specimens from collection through processing and disposal.
 45. **Critical-value alerts:** **Status: Planned — not implemented.** Notify responsible clinicians of configured critical results.
 46. **Delta-check validation:** **Status: Planned — not implemented.** Flag significant changes against a patient's historical values.
-47. **PACS and DICOM viewer:** **Status: Partially implemented — an imaging/PACS provider Protocol exists; no DICOM viewer or PACS provider is connected.** View supported medical images through an authorized imaging workflow.
-48. **Radiology voice reporting:** **Status: Planned — not implemented.** Provide reporting templates and reviewed speech-to-text support.
+47. **PACS and DICOM viewer:** **Status: Partially implemented — local manual imaging orders, accession tracking, staff-entered reporting and independent report verification are implemented; no DICOM viewer, image store, modality worklist, image transfer or PACS provider is connected.** View supported medical images through an authorized imaging workflow.
+48. **Radiology voice reporting:** **Status: Planned — not implemented.** Manual report entry and second-person verification are available, but voice capture, transcription and structured specialty templates are not implemented. Provide reporting templates and reviewed speech-to-text support.
 49. **Outsourced laboratory integration:** **Status: Planned — not implemented.** Track tests sent to external reference laboratories.
 50. **Microbiology and culture sensitivity:** **Status: Planned — not implemented.** Record organism growth and antimicrobial susceptibility.
 51. **Blood bank management:** **Status: Planned — not implemented.** Track donors, compatibility, components, and transfusion reactions.
