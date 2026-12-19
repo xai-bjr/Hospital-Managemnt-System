@@ -615,11 +615,11 @@ class NursingObservation(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(systolic_bp_mmhg__isnull=True, diastolic_bp_mmhg__isnull=True)
+                    Q(("systolic_bp_mmhg__isnull", True), ("diastolic_bp_mmhg__isnull", True))
                     | Q(
-                        systolic_bp_mmhg__isnull=False,
-                        diastolic_bp_mmhg__isnull=False,
-                        systolic_bp_mmhg__gt=models.F("diastolic_bp_mmhg"),
+                        ("systolic_bp_mmhg__isnull", False),
+                        ("diastolic_bp_mmhg__isnull", False),
+                        ("systolic_bp_mmhg__gt", models.F("diastolic_bp_mmhg")),
                     )
                 ),
                 name="nursing_bp_pair_valid",
