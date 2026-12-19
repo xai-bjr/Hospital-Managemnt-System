@@ -1103,7 +1103,7 @@ class Referral(models.Model):
                     | Q(status="Cancelled")
                     | Q(status__in=("Sent", "Accepted", "Completed"), sent_at__isnull=False)
                 ),
-                name="referral_sent_timestamp_state",
+                name="referral_sent_ts",
             ),
             models.CheckConstraint(
                 condition=(
@@ -1111,21 +1111,21 @@ class Referral(models.Model):
                     | Q(status="Cancelled")
                     | Q(status__in=("Accepted", "Completed"), accepted_at__isnull=False)
                 ),
-                name="referral_accepted_timestamp_state",
+                name="referral_accepted_ts",
             ),
             models.CheckConstraint(
                 condition=(
                     Q(status="Completed", completed_at__isnull=False)
                     | Q(status__in=("Draft", "Sent", "Accepted", "Cancelled"), completed_at__isnull=True)
                 ),
-                name="referral_completed_timestamp_state",
+                name="referral_completed_ts",
             ),
             models.CheckConstraint(
                 condition=(
                     Q(status="Cancelled", cancelled_at__isnull=False)
                     | Q(status__in=("Draft", "Sent", "Accepted", "Completed"), cancelled_at__isnull=True)
                 ),
-                name="referral_cancelled_timestamp_state",
+                name="referral_cancelled_ts",
             ),
         ]
 
