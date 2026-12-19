@@ -1,0 +1,72 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.production
+    environment:
+      DJANGO_DEBUG: "False"
+      DJANGO_DB_ENGINE: "postgresql"
+      DJANGO_REQUIRE_POSTGRESQL: "True"
+      DJANGO_DB_SSLMODE: "verify-full"
+      DJANGO_DB_SSLROOTCERT: "/run/secrets/postgres-ca.pem"
+      DJANGO_STATIC_ROOT: "/app/staticfiles"
+      DJANGO_MEDIA_ROOT: "/app/media"
+      DJANGO_SECURE_SSL_REDIRECT: "True"
+      DJANGO_SECURE_HSTS_SECONDS: "31536000"
+      DJANGO_TRUST_PROXY_SSL_HEADER: "True"
+    volumes:
+      - hims_static:/app/staticfiles
+      - hims_media:/app/media
+      - ./secrets/postgres-ca.pem:/run/secrets/postgres-ca.pem:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; request = urllib.request.Request('http://127.0.0.1:8000/health/ready/', headers={'Host': 'localhost', 'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(request, timeout=4).read()"
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - hims_app
+
+  nginx:
+    image: nginx:stable-alpine
+    environment:
+      HIMS_SERVER_NAME: ${HIMS_SERVER_NAME:?Set HIMS_SERVER_NAME in .env.production}
+    ports:
+      - "${HIMS_HTTPS_BIND:-0.0.0.0}:443:443"
+    volumes:
+      - ./deploy/nginx/hims.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./secrets/tls:/etc/nginx/tls:ro
+      - hims_static:/srv/static:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m
+      - /var/run:rw,noexec,nosuid,size=4m
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - hims_app
+
+volumes:
+  hims_static:
+  hims_media:
+
+networks:
+  hims_app:
+    driver: bridge
