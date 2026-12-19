@@ -13,6 +13,8 @@ ROLE_PERMISSIONS = {
         "appointment": ("view", "add", "change"),
         "admission": ("view", "add", "change"),
         "admissiontransfer": ("view",),
+        "clinicqueueentry": ("view", "add", "change"),
+        "clinicalencounter": ("view", "add", "change"),
         "invoice": ("view", "add", "change"),
         "invoiceitem": ("view", "add", "change"),
         "auditevent": ("view",),
@@ -26,6 +28,7 @@ ROLE_PERMISSIONS = {
         "appointment": ("view", "add", "change"),
         "admission": ("view", "add", "change"),
         "admissiontransfer": ("view",),
+        "clinicqueueentry": ("view", "add", "change"),
     },
     "HIMS Clinicians": {
         "department": ("view",),
@@ -35,6 +38,8 @@ ROLE_PERMISSIONS = {
         "appointment": ("view",),
         "admission": ("view",),
         "admissiontransfer": ("view",),
+        "clinicqueueentry": ("view", "change"),
+        "clinicalencounter": ("view", "add", "change"),
     },
     "HIMS Stores": {
         "supplyitem": ("view", "add", "change"),
