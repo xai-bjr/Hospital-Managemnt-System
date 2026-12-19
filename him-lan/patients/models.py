@@ -2875,3 +2875,341 @@ class SurgicalCaseEvent(models.Model):
 
     def __str__(self):
         return f"Surgical case #{self.surgical_case_id}: {self.from_status} → {self.to_status}"
+
+
+class BloodProductUnit(models.Model):
+    """One traceable blood-component unit; compatibility is never computed here."""
+
+    class Component(models.TextChoices):
+        RED_CELLS = "Red cells", "Packed red cells"
+        PLATELETS = "Platelets", "Platelets"
+        PLASMA = "Plasma", "Fresh frozen plasma"
+        CRYOPRECIPITATE = "Cryoprecipitate", "Cryoprecipitate"
+        WHOLE_BLOOD = "Whole blood", "Whole blood"
+        OTHER = "Other", "Other component"
+
+    class ABOGroup(models.TextChoices):
+        A = "A", "A"
+        B = "B", "B"
+        AB = "AB", "AB"
+        O = "O", "O"
+        UNKNOWN = "Unknown", "Not recorded"
+
+    class RhType(models.TextChoices):
+        POSITIVE = "Positive", "Positive"
+        NEGATIVE = "Negative", "Negative"
+        UNKNOWN = "Unknown", "Not recorded"
+
+    class ScreeningStatus(models.TextChoices):
+        PENDING = "Pending", "Pending"
+        PASSED = "Passed", "Passed"
+        FAILED = "Failed", "Failed"
+
+    class Status(models.TextChoices):
+        QUARANTINED = "Quarantined", "Quarantined"
+        AVAILABLE = "Available", "Available"
+        RESERVED = "Reserved", "Reserved"
+        ISSUED = "Issued", "Issued"
+        DISCARDED = "Discarded", "Discarded"
+        EXPIRED = "Expired", "Expired"
+
+    branch = models.ForeignKey(
+        FacilityBranch, on_delete=models.PROTECT,
+        related_name="blood_product_units",
+    )
+    department = models.ForeignKey(
+        Department, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="blood_product_units",
+    )
+    unit_number = models.CharField(max_length=48, unique=True)
+    component = models.CharField(max_length=24, choices=Component.choices)
+    abo_group = models.CharField(max_length=8, choices=ABOGroup.choices, default=ABOGroup.UNKNOWN)
+    rh_type = models.CharField(max_length=12, choices=RhType.choices, default=RhType.UNKNOWN)
+    collected_at = models.DateField()
+    expires_at = models.DateField()
+    screening_status = models.CharField(
+        max_length=12, choices=ScreeningStatus.choices,
+        default=ScreeningStatus.PENDING,
+    )
+    screened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_blood_units_screened",
+    )
+    screening_verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_blood_units_screening_verified",
+    )
+    screened_at = models.DateTimeField(null=True, blank=True)
+    screening_verified_at = models.DateTimeField(null=True, blank=True)
+    screening_note = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=12, choices=Status.choices,
+        default=Status.QUARANTINED, db_index=True,
+    )
+    storage_location = models.CharField(max_length=120, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_blood_units_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("expires_at", "unit_number")
+        indexes = [
+            models.Index(fields=("branch", "status", "expires_at"), name="blood_branch_status_exp_idx"),
+            models.Index(fields=("component", "screening_status"), name="blood_component_screen_idx"),
+        ]
+        permissions = [
+            ("manage_bloodproductunit", "Can manage blood-component inventory"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.department_id and self.department.branch_id != self.branch_id:
+            errors["department"] = "The blood-bank department must belong to the selected branch."
+        if self.collected_at and self.expires_at and self.expires_at <= self.collected_at:
+            errors["expires_at"] = "Expiry date must be later than collection date."
+        if self.status == self.Status.AVAILABLE:
+            if self.screening_status != self.ScreeningStatus.PASSED:
+                errors["status"] = "Only units with a documented passed screening may be available."
+            if self.expires_at and self.expires_at <= timezone.localdate():
+                errors["status"] = "An expired unit cannot be available."
+        if self.screening_status != self.ScreeningStatus.PENDING and not (
+            self.screened_by_id and self.screening_verified_by_id
+            and self.screened_at and self.screening_verified_at
+            and self.screened_by_id != self.screening_verified_by_id
+        ):
+            errors["screening_status"] = "A completed screening requires two distinct staff attestations."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = BloodProductUnit.objects.filter(pk=self.pk).values(
+                "status", "screening_status"
+            ).first()
+            if previous and (
+                previous["status"] != self.status
+                or previous["screening_status"] != self.screening_status
+            ) and not getattr(self, "_allow_blood_workflow_change", False):
+                raise ValidationError("Blood unit status and screening change only through verified workflow services.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.unit_number} · {self.get_component_display()}"
+
+
+class BloodProductRequest(models.Model):
+    class Status(models.TextChoices):
+        REQUESTED = "Requested", "Requested"
+        PARTIAL = "Partially fulfilled", "Partially fulfilled"
+        FULFILLED = "Fulfilled", "Fulfilled"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="blood_product_requests"
+    )
+    component = models.CharField(max_length=24, choices=BloodProductUnit.Component.choices)
+    units_requested = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(8)]
+    )
+    requested_by = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, related_name="blood_product_requests"
+    )
+    request_note = models.TextField()
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.REQUESTED, db_index=True
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_blood_product_requests_created",
+    )
+    requested_at = models.DateTimeField(default=timezone.now, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-requested_at", "-pk")
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot receive a blood-product request."
+        if not self.request_note.strip():
+            errors["request_note"] = "Record the requesting clinician's reason."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = BloodProductRequest.objects.filter(pk=self.pk).values_list(
+                "status", flat=True
+            ).first()
+            if previous is not None and previous != self.status and not getattr(
+                self, "_allow_blood_workflow_change", False
+            ):
+                raise ValidationError("Blood request status changes only through workflow services.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Blood request #{self.pk} · {self.patient}"
+
+
+class BloodProductAllocation(models.Model):
+    class Status(models.TextChoices):
+        RESERVED = "Reserved", "Reserved"
+        CROSSMATCHED = "Crossmatched", "Crossmatched"
+        ISSUED = "Issued", "Issued"
+        CANCELLED = "Cancelled", "Cancelled"
+
+    class CompatibilityResult(models.TextChoices):
+        PENDING = "Pending", "Pending"
+        COMPATIBLE = "Compatible", "Compatible (staff recorded)"
+        INCOMPATIBLE = "Incompatible", "Incompatible (staff recorded)"
+
+    request = models.ForeignKey(
+        BloodProductRequest, on_delete=models.PROTECT, related_name="allocations"
+    )
+    unit = models.ForeignKey(
+        BloodProductUnit, on_delete=models.PROTECT, related_name="allocations"
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.RESERVED, db_index=True
+    )
+    compatibility_result = models.CharField(
+        max_length=16, choices=CompatibilityResult.choices,
+        default=CompatibilityResult.PENDING,
+    )
+    sample_reference = models.CharField(max_length=80, blank=True)
+    crossmatch_performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_crossmatches_performed",
+    )
+    crossmatch_verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_crossmatches_verified",
+    )
+    crossmatch_performed_at = models.DateTimeField(null=True, blank=True)
+    crossmatch_verified_at = models.DateTimeField(null=True, blank=True)
+    patient_identity_confirmed = models.BooleanField(default=False)
+    unit_identity_confirmed = models.BooleanField(default=False)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_blood_units_issued",
+    )
+    issue_checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_blood_unit_issues_checked",
+    )
+    issued_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(fields=("unit",), name="blood_unit_alloc_unique"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.request_id and self.unit_id and self.request.component != self.unit.component:
+            errors["unit"] = "The component must match the requested component."
+        if self.compatibility_result != self.CompatibilityResult.PENDING:
+            if not (
+                self.sample_reference.strip()
+                and self.crossmatch_performed_by_id
+                and self.crossmatch_verified_by_id
+                and self.crossmatch_performed_at
+                and self.crossmatch_verified_at
+                and self.crossmatch_performed_by_id != self.crossmatch_verified_by_id
+            ):
+                errors["compatibility_result"] = "A manually recorded crossmatch requires a sample reference and two distinct staff attestations."
+        if self.status == self.Status.ISSUED:
+            if self.compatibility_result != self.CompatibilityResult.COMPATIBLE:
+                errors["status"] = "A unit cannot be issued without a staff-recorded compatible crossmatch."
+            if not (
+                self.patient_identity_confirmed and self.unit_identity_confirmed
+                and self.issued_by_id and self.issue_checked_by_id
+                and self.issued_at and self.issued_by_id != self.issue_checked_by_id
+            ):
+                errors["status"] = "Issue requires two-person patient and unit identity checks."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = BloodProductAllocation.objects.filter(pk=self.pk).values(
+                "status", "compatibility_result"
+            ).first()
+            if previous and (
+                previous["status"] != self.status
+                or previous["compatibility_result"] != self.compatibility_result
+            ) and not getattr(self, "_allow_blood_workflow_change", False):
+                raise ValidationError("Allocation state and crossmatch result change only through blood-bank services.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Unit {self.unit.unit_number} for request #{self.request_id}"
+
+
+class BloodBankEvent(models.Model):
+    class EventType(models.TextChoices):
+        UNIT_REGISTERED = "Unit registered", "Unit registered"
+        SCREENING = "Screening", "Screening result recorded"
+        REQUESTED = "Requested", "Blood product requested"
+        UNIT_RESERVED = "Reserved", "Unit reserved"
+        CROSSMATCH = "Crossmatch", "Crossmatch attestation recorded"
+        ISSUED = "Issued", "Unit issued"
+
+    unit = models.ForeignKey(
+        BloodProductUnit, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="events",
+    )
+    request = models.ForeignKey(
+        BloodProductRequest, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="events",
+    )
+    allocation = models.ForeignKey(
+        BloodProductAllocation, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="events",
+    )
+    event_type = models.CharField(max_length=20, choices=EventType.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_blood_bank_events",
+    )
+    second_person = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, related_name="hims_blood_bank_events_verified",
+    )
+    note = models.TextField(blank=True)
+    occurred_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("occurred_at", "pk")
+
+    def clean(self):
+        super().clean()
+        linked = sum(bool(value) for value in (
+            self.unit_id, self.request_id, self.allocation_id,
+        ))
+        if linked != 1:
+            raise ValidationError("A blood-bank event must refer to exactly one unit, request or allocation.")
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Blood-bank events are append-only.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Blood-bank events cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.get_event_type_display()} · {self.pk}"
