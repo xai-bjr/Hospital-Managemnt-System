@@ -1910,6 +1910,60 @@ class NursingObservationWorkflowTests(StaffTestCase):
         self.assertEqual(updated.status_code, 405)
         self.assertEqual(deleted.status_code, 405)
 
+    def test_nursing_station_requires_admission_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="nursing-without-admission-view",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_patient", "view_nursingobservation"),
+        ))
+        client = self.client_class()
+        client.force_login(reader)
+        response = client.get(reverse("nursing_station"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_admission_detail_hides_observations_without_nursing_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="admission-reader-no-nursing",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_patient", "view_admission"),
+        ))
+        client = self.client_class()
+        client.force_login(reader)
+        response = client.get(reverse("admission_detail", args=[self.admission.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Nursing observations")
+
+    def test_nursing_create_requires_admission_view_permission(self):
+        reader = get_user_model().objects.create_user(
+            username="nursing-creator-no-admission-view",
+            password="test-only-password",
+            is_staff=True,
+        )
+        reader.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="patients",
+            codename__in=("view_patient", "add_nursingobservation"),
+        ))
+        client = APIClient()
+        client.force_authenticate(reader)
+        response = client.post(
+            reverse("api-nursing-observation-list"),
+            {
+                "admission": self.admission.pk,
+                "heart_rate_bpm": 72,
+                "notes": "Synthetic permission test.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_discharged_admission_rejects_new_observation(self):
         from .services import discharge_admission
         from .nursing_services import record_nursing_observation
