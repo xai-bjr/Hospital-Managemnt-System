@@ -215,6 +215,51 @@ class ClinicWorkflowApiTests(TestCase):
         response = client.get(reverse("clinic_queue"))
         self.assertEqual(response.status_code, 403)
 
+    def test_web_addendum_form_appends_to_signed_encounter(self):
+        from django.test import Client
+
+        encounter = ClinicalEncounter.objects.create(
+            patient=self.patient,
+            doctor=self.doctor,
+            status=ClinicalEncounter.Status.SIGNED,
+            chief_complaint="Synthetic original complaint",
+            assessment="Original signed assessment",
+            plan="Original signed plan",
+            authored_by=self.staff,
+            signed_by=self.staff,
+            signed_at=timezone.now(),
+        )
+        web_client = Client()
+        web_client.force_login(self.staff)
+
+        page = web_client.get(
+            reverse("encounter_addendum_add", args=[encounter.pk])
+        )
+        self.assertEqual(page.status_code, 200)
+
+        posted = web_client.post(
+            reverse("encounter_addendum_add", args=[encounter.pk]),
+            {
+                "reason": "Correction recorded after signature",
+                "content": "The original note is unchanged; this is a separate addendum.",
+            },
+        )
+        self.assertRedirects(
+            posted,
+            reverse("encounter_edit", args=[encounter.pk]),
+        )
+
+        encounter.refresh_from_db()
+        self.assertEqual(encounter.assessment, "Original signed assessment")
+        self.assertEqual(encounter.plan, "Original signed plan")
+        addendum = ClinicalEncounterAddendum.objects.get(encounter=encounter)
+        self.assertEqual(addendum.authored_by, self.staff)
+        self.assertEqual(addendum.reason, "Correction recorded after signature")
+
+        detail = web_client.get(reverse("encounter_edit", args=[encounter.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "The original note is unchanged; this is a separate addendum.")
+
     def test_signed_encounter_addendum_is_separate_and_append_only(self):
         checked_in = self.client.post(
             reverse("api-clinic-queue-list"),
