@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from .facility_access import user_can_access_patient
 from .middleware import audit_context, current_audit_context
 from .models import ClinicalEncounter, Doctor, ImagingOrder, ImagingReport, Patient
 
@@ -31,6 +32,8 @@ def create_imaging_order(
     doctor = Doctor.objects.get(pk=ordering_doctor.pk)
     if not patient.is_active:
         raise ValidationError({"patient": "Inactive patients cannot receive new imaging orders."})
+    if not user_can_access_patient(actor, patient):
+        raise ValidationError({"patient": "This patient is outside your assigned facility or department scope."})
     if not doctor.is_available:
         raise ValidationError({"ordering_doctor": "The selected doctor is not available."})
     if encounter:
