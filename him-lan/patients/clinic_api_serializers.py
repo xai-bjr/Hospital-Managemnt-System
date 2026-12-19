@@ -1,7 +1,10 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Appointment, ClinicalEncounter, ClinicQueueEntry, Doctor, Patient
+from .models import (
+    Appointment, ClinicalEncounter, ClinicalEncounterAddendum,
+    ClinicQueueEntry, Doctor, Patient,
+)
 
 
 class ClinicQueueEntrySerializer(serializers.ModelSerializer):
@@ -69,4 +72,32 @@ class ClinicalEncounterSerializer(serializers.ModelSerializer):
     def validate_follow_up_date(self, value):
         if value and value < timezone.localdate():
             raise serializers.ValidationError('Follow-up date cannot be in the past.')
+        return value
+
+class ClinicalEncounterAddendumSerializer(serializers.ModelSerializer):
+    author_display = serializers.StringRelatedField(source="authored_by", read_only=True)
+
+    class Meta:
+        model = ClinicalEncounterAddendum
+        fields = (
+            "id", "encounter", "reason", "content", "authored_by",
+            "author_display", "created_at",
+        )
+        read_only_fields = fields
+
+
+class ClinicalEncounterAddendumInputSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=500)
+    content = serializers.CharField()
+
+    def validate_reason(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Explain why this addendum is being added.")
+        return value
+
+    def validate_content(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Addendum content cannot be empty.")
         return value
