@@ -2,7 +2,7 @@ from decimal import Decimal
 from datetime import timedelta
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, connection
 from django.db.models import Count, Q, Sum
@@ -595,6 +595,8 @@ def encounter_edit(request, pk):
 
 @staff_permission_required("patients.add_clinicalencounteraddendum", require_patient_view=True)
 def encounter_addendum_add(request, pk):
+    if not request.user.has_perm("patients.view_clinicalencounter"):
+        raise PermissionDenied
     encounter = get_object_or_404(
         ClinicalEncounter.objects.select_related("patient", "doctor"),
         pk=pk,
