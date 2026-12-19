@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
-from .billing_forms import EncounterChargeForm, InvoicePaymentForm, VoidChargeForm
+from .billing_forms import EncounterChargeForm, InvoicePaymentForm
 from .billing_services import (
     add_encounter_charge, create_invoice_from_encounter,
     record_invoice_payment, void_encounter_charge,
