@@ -39,7 +39,7 @@ from .forms import (
 from .models import (
     Admission, Appointment, AuditEvent, Bed, BillingCatalogItem, ClinicalEncounter,
     ClinicQueueEntry, Doctor, EncounterCharge, Invoice, LabOrder, LabOrderItem,
-    EmergencyVisit, ImagingOrder, NursingObservation, Patient, Referral, StockMovement, SupplyItem, SupplyLot,
+    EmergencyVisit, ImagingOrder, NursingObservation, Patient, Referral, StockMovement, SupplyItem, SupplyLot, SurgicalCase,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
