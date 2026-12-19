@@ -2409,3 +2409,165 @@ class StaffFacilityScope(models.Model):
         else:
             scope = f"{self.branch.code} / all departments"
         return f"{self.user} · {scope}"
+
+
+def generate_emergency_visit_number():
+    return f"ED-{uuid.uuid4().hex[:16].upper()}"
+
+
+class EmergencyVisit(models.Model):
+    class ArrivalMode(models.TextChoices):
+        WALK_IN = "Walk-in", "Walk-in"
+        AMBULANCE = "Ambulance", "Ambulance"
+        POLICE = "Police", "Police"
+        TRANSFER = "Inter-facility transfer", "Inter-facility transfer"
+        OTHER = "Other", "Other"
+
+    class Status(models.TextChoices):
+        ARRIVED = "Arrived", "Arrived"
+        TRIAGED = "Triaged", "Triaged"
+        WAITING = "Waiting", "Waiting"
+        IN_TREATMENT = "In treatment", "In treatment"
+        ADMITTED = "Admitted", "Admitted"
+        DISCHARGED = "Discharged", "Discharged"
+        TRANSFERRED = "Transferred", "Transferred"
+        LEFT_WITHOUT_BEING_SEEN = "Left without being seen", "Left without being seen"
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="emergency_visits"
+    )
+    visit_number = models.CharField(
+        max_length=24, unique=True, default=generate_emergency_visit_number, editable=False
+    )
+    arrival_at = models.DateTimeField(default=timezone.now, db_index=True)
+    arrival_mode = models.CharField(max_length=32, choices=ArrivalMode.choices)
+    presenting_complaint = models.TextField()
+    status = models.CharField(
+        max_length=32, choices=Status.choices, default=Status.ARRIVED, db_index=True
+    )
+    assigned_doctor = models.ForeignKey(
+        Doctor, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="emergency_visits",
+    )
+    admission = models.ForeignKey(
+        Admission, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="emergency_visits",
+    )
+    disposition_note = models.TextField(blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="hims_emergency_visits_closed",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_emergency_visits_created",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("status", "arrival_at", "pk")
+        indexes = [
+            models.Index(fields=("status", "arrival_at"), name="ed_visit_status_time_idx"),
+            models.Index(fields=("patient", "arrival_at"), name="ed_visit_patient_time_idx"),
+        ]
+        permissions = [
+            ("transition_emergencyvisit", "Can transition an emergency visit"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.patient_id and not self.patient.is_active:
+            errors["patient"] = "Inactive patient records cannot be used for a new emergency visit."
+        if self.admission_id and self.admission.patient_id != self.patient_id:
+            errors["admission"] = "The admission must belong to this emergency patient."
+        if self.status == self.Status.ADMITTED and not self.admission_id:
+            errors["admission"] = "An admitted emergency visit must link to an inpatient admission."
+        terminal = {
+            self.Status.ADMITTED, self.Status.DISCHARGED, self.Status.TRANSFERRED,
+            self.Status.LEFT_WITHOUT_BEING_SEEN,
+        }
+        if self.status in terminal and not (
+            self.closed_at and self.closed_by_id and self.disposition_note.strip()
+        ):
+            errors["disposition_note"] = "A closed emergency visit requires an attributed disposition note."
+        if self.status not in terminal and (self.closed_at or self.closed_by_id):
+            errors["closed_at"] = "Closure metadata is only valid for a terminal emergency status."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous_status = EmergencyVisit.objects.filter(pk=self.pk).values_list(
+                "status", flat=True
+            ).first()
+            if (
+                previous_status is not None and previous_status != self.status
+                and not getattr(self, "_allow_status_transition", False)
+            ):
+                raise ValidationError("Emergency visit status must change through the workflow service.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.visit_number} · {self.patient.health_id}"
+
+
+class EmergencyTriageAssessment(models.Model):
+    class Acuity(models.TextChoices):
+        RESUSCITATION = "Resuscitation", "Resuscitation"
+        EMERGENT = "Emergent", "Emergent"
+        URGENT = "Urgent", "Urgent"
+        LESS_URGENT = "Less urgent", "Less urgent"
+        NON_URGENT = "Non-urgent", "Non-urgent"
+
+    visit = models.ForeignKey(
+        EmergencyVisit, on_delete=models.PROTECT, related_name="triage_assessments"
+    )
+    acuity = models.CharField(max_length=20, choices=Acuity.choices)
+    assessed_at = models.DateTimeField(default=timezone.now, db_index=True)
+    assessed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="hims_emergency_triage_assessments",
+    )
+    presenting_details = models.TextField()
+    temperature_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    heart_rate_bpm = models.PositiveSmallIntegerField(null=True, blank=True)
+    respiratory_rate_bpm = models.PositiveSmallIntegerField(null=True, blank=True)
+    systolic_bp_mmhg = models.PositiveSmallIntegerField(null=True, blank=True)
+    diastolic_bp_mmhg = models.PositiveSmallIntegerField(null=True, blank=True)
+    oxygen_saturation_pct = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    pain_score = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-assessed_at", "-pk")
+        indexes = [
+            models.Index(fields=("visit", "assessed_at"), name="ed_triage_visit_time_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.pain_score is not None and self.pain_score > 10:
+            errors["pain_score"] = "Pain score must be between 0 and 10."
+        if self.oxygen_saturation_pct is not None and self.oxygen_saturation_pct > 100:
+            errors["oxygen_saturation_pct"] = "Oxygen saturation must not exceed 100%."
+        if self.temperature_c is not None and not (25 <= self.temperature_c <= 45):
+            errors["temperature_c"] = "Temperature is outside the permitted data-entry range."
+        if (self.systolic_bp_mmhg is None) != (self.diastolic_bp_mmhg is None):
+            errors["systolic_bp_mmhg"] = "Enter both systolic and diastolic blood pressure or neither."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("Emergency triage assessments are append-only.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Emergency triage assessments are retained and cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.visit.visit_number} · {self.acuity}"
