@@ -6,9 +6,16 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, connection
 from django.db.models import Q, Sum
-from django.http import JsonResponse
+from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
+
+from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
+from .clinic_services import (
+    check_in_patient, save_encounter_draft, sign_clinical_encounter,
+    transition_queue_entry,
+)
 
 from .decorators import staff_permission_required
 from .forms import (
@@ -16,8 +23,8 @@ from .forms import (
     StockMovementForm, SupplyItemForm, SupplyLotForm,
 )
 from .models import (
-    Admission, Appointment, AuditEvent, Bed, Doctor, Invoice, Patient,
-    StockMovement, SupplyItem, SupplyLot,
+    Admission, Appointment, AuditEvent, Bed, ClinicalEncounter, ClinicQueueEntry,
+    Doctor, Invoice, Patient, StockMovement, SupplyItem, SupplyLot,
 )
 from .services import (
     admit_patient, discharge_admission, record_stock_movement, transfer_admission,
@@ -407,15 +414,6 @@ def stock_movement_add(request):
     })
 
 
-from django.http import HttpResponseNotAllowed
-from django.utils.dateparse import parse_date
-
-from .clinic_forms import ClinicCheckInForm, ClinicalEncounterForm
-from .clinic_services import (
-    check_in_patient, save_encounter_draft, sign_clinical_encounter,
-    transition_queue_entry,
-)
-from .models import ClinicQueueEntry, ClinicalEncounter
 
 
 @staff_permission_required("patients.view_clinicqueueentry")
