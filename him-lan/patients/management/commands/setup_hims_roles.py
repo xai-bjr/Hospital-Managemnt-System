@@ -15,8 +15,11 @@ ROLE_PERMISSIONS = {
         "admissiontransfer": ("view",),
         "clinicqueueentry": ("view", "add", "change"),
         "clinicalencounter": ("view", "add", "change"),
+        "billingcatalogitem": ("view", "add", "change"),
+        "encountercharge": ("view", "add", "change"),
         "invoice": ("view", "add", "change"),
-        "invoiceitem": ("view", "add", "change"),
+        "invoiceitem": ("view",),
+        "invoicepayment": ("view", "add"),
         "auditevent": ("view",),
     },
     "HIMS Front Desk": {
@@ -48,8 +51,12 @@ ROLE_PERMISSIONS = {
     },
     "HIMS Billing": {
         "patient": ("view",),
-        "invoice": ("view", "add", "change"),
-        "invoiceitem": ("view", "add", "change"),
+        "billingcatalogitem": ("view",),
+        "clinicalencounter": ("view",),
+        "encountercharge": ("view", "add", "change"),
+        "invoice": ("view", "add"),
+        "invoiceitem": ("view",),
+        "invoicepayment": ("view", "add"),
     },
 }
 
