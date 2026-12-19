@@ -1140,6 +1140,17 @@ class ClinicQueueAndEncounterTests(StaffTestCase):
         )
         self.assertEqual(response.status_code, 405)
 
+    def test_nursing_role_has_patient_admission_and_observation_permissions(self):
+        call_command("setup_hims_roles")
+        nursing = Group.objects.get(name="HIMS Nursing")
+        codenames = set(nursing.permissions.values_list("codename", flat=True))
+        self.assertIn("view_patient", codenames)
+        self.assertIn("view_admission", codenames)
+        self.assertIn("view_nursingobservation", codenames)
+        self.assertIn("add_nursingobservation", codenames)
+        self.assertNotIn("change_nursingobservation", codenames)
+        self.assertNotIn("delete_nursingobservation", codenames)
+
     def test_clinician_role_includes_encounter_workflow_permissions(self):
         call_command("setup_hims_roles")
         clinicians = Group.objects.get(name="HIMS Clinicians")
