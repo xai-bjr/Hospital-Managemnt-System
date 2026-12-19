@@ -88,6 +88,12 @@ def dashboard(request):
         "recent_patients": Patient.objects.filter(is_active=True).select_related(
             "assigned_bed"
         )[:5],
+        "waiting_queue_today": (
+            ClinicQueueEntry.objects.filter(
+                queue_date=timezone.localdate(), status=ClinicQueueEntry.Status.WAITING
+            ).count()
+            if request.user.has_perm("patients.view_clinicqueueentry") else None
+        ),
     }
     return render(request, "patients/dashboard.html", context)
 
