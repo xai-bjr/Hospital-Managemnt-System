@@ -1,10 +1,14 @@
 # Hospital Information Management System (HIMS)
 
+[![Django CI](https://github.com/xai-bjr/Hospital-Managemnt-System/actions/workflows/django-ci.yml/badge.svg?branch=main)](https://github.com/xai-bjr/Hospital-Managemnt-System/actions/workflows/django-ci.yml) · [Project website](https://xai-bjr.github.io/Hospital-Managemnt-System/) · [Security policy](SECURITY.md) · [Feature catalogue](FEATURES.md)
+
 A Django-based educational and development prototype for basic hospital administration. It is **not** a production electronic health record, clinically validated product, or healthcare deployment.
 
 **Project website:** <https://xai-bjr.github.io/Hospital-Managemnt-System/>
 
 The 100-item capability catalogue in [FEATURES.md](FEATURES.md) records implementation status. [PHASES_2_TO_4_STATUS.md](PHASES_2_TO_4_STATUS.md) summarizes the recent API, inpatient workflow and deployment-foundation work. A feature name in either document does not imply a complete clinical workflow, external provider connection or production approval.
+
+**Readiness:** educational/development prototype only. It is not suitable for real patient care, live clinical records or production hospital operations. Use synthetic data only; clinical, regulatory, privacy and independent security validation remain out of scope.
 
 ## Current implemented prototype scope
 
