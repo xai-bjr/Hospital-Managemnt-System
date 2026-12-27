@@ -8,7 +8,10 @@ from patients.api_views import (
     AdmissionViewSet, AppointmentViewSet, BedViewSet, DepartmentViewSet,
     DoctorViewSet, InvoiceViewSet, PatientViewSet, VitalSignViewSet, WardViewSet,
 )
-from patients.auth_forms import StaffAuthenticationForm
+from patients.auth_forms import PatientPortalAuthenticationForm, StaffAuthenticationForm
+from patients.clinic_api_views import ClinicQueueViewSet, ClinicalEncounterViewSet
+from patients.nursing_api_views import NursingObservationViewSet
+from patients.referral_api_views import ReferralViewSet
 
 api_router = DefaultRouter()
 api_router.register("patients", PatientViewSet, basename="api-patient")
@@ -20,6 +23,10 @@ api_router.register("doctors", DoctorViewSet, basename="api-doctor")
 api_router.register("wards", WardViewSet, basename="api-ward")
 api_router.register("beds", BedViewSet, basename="api-bed")
 api_router.register("invoices", InvoiceViewSet, basename="api-invoice")
+api_router.register("clinic-queue", ClinicQueueViewSet, basename="api-clinic-queue")
+api_router.register("clinical-encounters", ClinicalEncounterViewSet, basename="api-clinical-encounter")
+api_router.register("nursing-observations", NursingObservationViewSet, basename="api-nursing-observation")
+api_router.register("referrals", ReferralViewSet, basename="api-referral")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -30,6 +37,15 @@ urlpatterns = [
             authentication_form=StaffAuthenticationForm,
         ),
         name="login",
+    ),
+    path(
+        "accounts/portal-login/",
+        auth_views.LoginView.as_view(
+            template_name="registration/portal_login.html",
+            authentication_form=PatientPortalAuthenticationForm,
+            next_page="patient_portal_dashboard",
+        ),
+        name="portal_login",
     ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("health/live/", views.health_live, name="health_live"),

@@ -1,0 +1,45 @@
+server {
+    listen 443 ssl;
+    server_name ${HIMS_SERVER_NAME};
+
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:TLS:10m;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    client_max_body_size 2m;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header X-Frame-Options "DENY" always;
+
+    location /static/ {
+        alias /srv/static/;
+        access_log off;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # Private clinical media delivery is not implemented. Never expose a media
+    # directory as a public static path.
+    location /media/ {
+        return 404;
+    }
+
+    location / {
+        proxy_pass http://web:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Always overwrite this header at the trusted TLS terminator.
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+    }
+}

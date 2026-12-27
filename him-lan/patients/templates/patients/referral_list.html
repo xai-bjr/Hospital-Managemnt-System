@@ -1,0 +1,56 @@
+{% extends 'patients/base.html' %}
+{% block title %}Referrals | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Referral coordination</h1>
+    <p class="text-muted mb-0">Track clinician-authored referrals and their hand-off status.</p>
+  </div>
+  {% if perms.patients.add_referral %}<a class="btn btn-primary" href="{% url 'referral_add' %}">Create referral</a>{% endif %}
+</div>
+<form method="get" class="row g-2 mb-3">
+  <div class="col-md-6"><label class="visually-hidden" for="referral-search">Search referrals</label>
+    <input id="referral-search" class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search patient, destination or reason">
+  </div>
+  <div class="col-md-3">
+    <label class="visually-hidden" for="referral-status">Filter by status</label>
+    <select id="referral-status" class="form-select" name="status">
+      <option value="">All statuses</option>
+      {% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Filter</button></div>
+  {% if query or selected_status %}<div class="col-auto"><a class="btn btn-outline-secondary" href="{% url 'referral_list' %}">Clear</a></div>{% endif %}
+</form>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Referral</th><th>Patient</th><th>Referring clinician</th><th>Destination</th><th>Created</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for referral in referrals %}
+        <tr>
+          <td><strong>#{{ referral.pk }}</strong></td>
+          <td>{{ referral.patient.first_name }} {{ referral.patient.last_name }}<div class="small text-muted">{{ referral.patient.health_id }}</div></td>
+          <td>{{ referral.referring_doctor }}</td>
+          <td>{{ referral.destination_specialty }}{% if referral.destination_facility %}<div class="small text-muted">{{ referral.destination_facility }}</div>{% endif %}</td>
+          <td class="text-nowrap">{{ referral.created_at|date:"d M Y H:i" }}</td>
+          <td><span class="badge text-bg-light border">{{ referral.status }}</span></td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'referral_detail' referral.pk %}">Open</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-5">No referrals match this search.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="card-footer d-flex justify-content-between align-items-center" aria-label="Referral pages">
+    <span class="small text-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="btn-group">
+      {% if page_obj.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+      {% if page_obj.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}

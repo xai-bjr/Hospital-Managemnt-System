@@ -1,0 +1,37 @@
+{% extends 'patients/base.html' %}
+{% block title %}Billing workspace | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div><h1 class="h3 mb-1">Billing workspace</h1><p class="text-muted mb-0">Encounter charges, invoices and counter/insurer receipts.</p></div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{% url 'billing_encounter_list' %}">Encounter billing</a>
+    {% if perms.patients.view_billingcatalogitem %}<a class="btn btn-outline-secondary" href="{% url 'billing_catalog' %}">Service catalogue</a>{% endif %}
+  </div>
+</div>
+<div class="alert alert-warning">This is a development billing workflow, not an accounting or tax-certified system. Do not enter real patient data or real payment-card credentials.</div>
+<section class="card">
+  <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Recent invoices</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light"><tr><th>Invoice</th><th>Issue date</th><th>Patient</th><th>Encounter</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for invoice in invoices %}
+        <tr>
+          <td>#{{ invoice.pk }}</td>
+          <td>{{ invoice.date_issued|date:"d M Y H:i" }}</td>
+          <td>{{ invoice.patient.first_name }} {{ invoice.patient.last_name }}<div class="small text-muted">{{ invoice.patient.health_id }}</div></td>
+          <td>{% if invoice.encounter_id %}#{{ invoice.encounter_id }}{% else %}Legacy{% endif %}</td>
+          <td>{{ invoice.total_amount }} {{ invoice.currency_code }}</td>
+          <td>{{ invoice.paid_amount }} {{ invoice.currency_code }}</td>
+          <td>{{ invoice.balance_due }} {{ invoice.currency_code }}</td>
+          <td>{% if invoice.is_paid %}<span class="badge text-bg-success">Paid</span>{% else %}<span class="badge text-bg-warning">Outstanding</span>{% endif %}</td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'invoice_detail' invoice.pk %}">Open</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="text-center text-muted py-5">No invoices have been created.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

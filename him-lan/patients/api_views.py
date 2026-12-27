@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from .facility_access import FacilityScopedQuerysetMixin
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed
@@ -19,7 +20,7 @@ from .serializers import (
 from .services import discharge_admission, transfer_admission
 
 
-class AuditedStaffModelViewSet(viewsets.ModelViewSet):
+class AuditedStaffModelViewSet(FacilityScopedQuerysetMixin, viewsets.ModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
@@ -45,17 +46,17 @@ class AuditedStaffModelViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         with audit_context(self.request.user.pk, self.request.path):
-            serializer.save()
+            super().perform_create(serializer)
 
     def perform_update(self, serializer):
         with audit_context(self.request.user.pk, self.request.path):
-            serializer.save()
+            super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
         raise MethodNotAllowed("DELETE")
 
 
-class AuditedReadOnlyModelViewSet(viewsets.ReadOnlyModelViewSet):
+class AuditedReadOnlyModelViewSet(FacilityScopedQuerysetMixin, viewsets.ReadOnlyModelViewSet):
     permission_classes = (HIMSModelPermissions,)
     http_method_names = ["get", "head", "options"]
 

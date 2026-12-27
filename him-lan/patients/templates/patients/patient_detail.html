@@ -1,0 +1,224 @@
+{% extends 'patients/base.html' %}
+{% block title %}Patient chart | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <p class="text-muted small mb-1">LONGITUDINAL PATIENT CHART</p>
+    <h1 class="h3 mb-1">{{ patient.first_name }} {{ patient.last_name }}</h1>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="badge text-bg-light border">{{ patient.health_id }}</span>
+      <span class="small text-muted">{% if patient.is_active %}Active record{% else %}Inactive record{% endif %}</span>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if perms.patients.change_patient %}<a class="btn btn-outline-primary" href="{% url 'patient_edit' patient.pk %}">Edit demographics</a>{% endif %}
+    {% if perms.patients.view_clinicalencounter %}<a class="btn btn-outline-secondary" href="{% url 'patient_encounters' patient.pk %}">Encounter history</a>{% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'patient_list' %}">Patient directory</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <section class="card h-100">
+      <div class="card-header bg-white"><h2 class="h5 mb-0">Patient information</h2></div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-sm-6"><div class="small text-muted">Date of birth</div><strong>{{ patient.date_of_birth|date:"d M Y"|default:"Not recorded" }}</strong></div>
+          <div class="col-sm-6"><div class="small text-muted">Gender</div><strong>{{ patient.get_gender_display|default:"Not recorded" }}</strong></div>
+          <div class="col-sm-6"><div class="small text-muted">Blood group</div><strong>{{ patient.blood_group|default:"Not recorded" }}</strong></div>
+          <div class="col-sm-6"><div class="small text-muted">Contact</div><strong>{{ patient.contact_number|default:"Not recorded" }}</strong></div>
+          <div class="col-sm-6"><div class="small text-muted">Emergency contact</div><strong>{{ patient.emergency_contact|default:"Not recorded" }}</strong></div>
+          <div class="col-sm-6"><div class="small text-muted">Assigned bed</div><strong>{{ patient.assigned_bed|default:"Not assigned" }}</strong></div>
+          <div class="col-12"><div class="small text-muted">Address</div><div>{{ patient.address|default:"Not recorded"|linebreaksbr }}</div></div>
+          <div class="col-12"><div class="small text-muted">Known allergies recorded on profile</div><div>{{ patient.allergies|default:"No allergy information recorded"|linebreaksbr }}</div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="card h-100">
+      <div class="card-header bg-white"><h2 class="h5 mb-0">Record access</h2></div>
+      <div class="card-body">
+        <p class="text-muted small">This chart only loads modules for which your staff account has explicit permission.</p>
+        <div class="d-flex flex-wrap gap-2">
+          {% if appointments %}<span class="badge text-bg-light border">Appointments</span>{% endif %}
+          {% if vital_signs %}<span class="badge text-bg-light border">Observations</span>{% endif %}
+          {% if admissions %}<span class="badge text-bg-light border">Admissions</span>{% endif %}
+          {% if referrals %}
+<section class="card mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <h2 class="h5 mb-0">Referrals</h2>
+    {% if perms.patients.add_referral %}<a class="small" href="{% url 'referral_add' %}">Create referral</a>{% endif %}
+  </div>
+  <div class="list-group list-group-flush">
+    {% for item in referrals %}
+      <a class="list-group-item list-group-item-action" href="{% url 'referral_detail' item.pk %}">
+        <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ item.destination_specialty }} · #{{ item.pk }}</strong><span class="badge text-bg-light border">{{ item.status }}</span></div>
+        <div class="small text-muted">{{ item.created_at|date:"d M Y H:i" }} · {{ item.referring_doctor }}</div>
+        <div>{{ item.referral_reason|truncatechars:180 }}</div>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if encounters %}<span class="badge text-bg-light border">Clinical encounters</span>{% endif %}
+          {% if lab_orders %}<span class="badge text-bg-light border">Laboratory</span>{% endif %}
+          {% if imaging_orders %}<span class="badge text-bg-light border">Radiology</span>{% endif %}
+          {% if emergency_visits %}<span class="badge text-bg-light border">Emergency</span>{% endif %}
+          {% if invoices %}<span class="badge text-bg-light border">Billing</span>{% endif %}
+          {% if nursing_observations %}<span class="badge text-bg-light border">Nursing observations</span>{% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+{% if appointments %}
+<section class="card mb-3">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Appointments</h2><a class="small" href="{% url 'appointment_list' %}">Open schedule</a></div>
+  <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+    <thead><tr><th>Date / time</th><th>Doctor</th><th>Duration</th><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>{% for item in appointments %}<tr>
+      <td>{{ item.appointment_date|date:"d M Y H:i" }}</td><td>{{ item.doctor }}</td><td>{{ item.duration_minutes }} min</td><td>{{ item.status }}</td><td>{{ item.reason|default:"—" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if encounters %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Outpatient clinical encounters</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in encounters %}
+    <a class="list-group-item list-group-item-action" href="{% url 'encounter_edit' item.pk %}">
+      <div class="d-flex flex-wrap justify-content-between gap-2"><strong>Encounter #{{ item.pk }} · {{ item.status }}</strong><span class="small text-muted">{{ item.created_at|date:"d M Y H:i" }}</span></div>
+      <div class="small text-muted">{{ item.doctor }}{% if item.signed_by %} · Signed by {{ item.signed_by }}{% endif %}</div>
+      <div class="mt-1">{{ item.chief_complaint|default:"No chief complaint recorded"|truncatechars:180 }}</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if admissions %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Admissions</h2></div>
+  <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+    <thead><tr><th>Admission</th><th>Ward / bed</th><th>Doctor</th><th>Admitted</th><th>Discharged</th><th></th></tr></thead>
+    <tbody>{% for item in admissions %}<tr>
+      <td>{{ item.status }}</td><td>{{ item.ward.name }} / {{ item.bed.bed_number }}</td><td>{{ item.attending_doctor|default:"—" }}</td>
+      <td>{{ item.admitted_at|date:"d M Y H:i" }}</td><td>{{ item.discharged_at|date:"d M Y H:i"|default:"—" }}</td>
+      <td><a class="btn btn-sm btn-outline-secondary" href="{% url 'admission_detail' item.pk %}">Open</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if vital_signs %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Recorded vital signs</h2></div>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Recorded</th><th>Blood pressure</th><th>Heart rate</th><th>Temperature</th><th>Weight</th></tr></thead>
+    <tbody>{% for item in vital_signs %}<tr>
+      <td>{{ item.recorded_at|date:"d M Y H:i" }}</td><td>{{ item.blood_pressure }}</td><td>{{ item.heart_rate }}</td><td>{{ item.temperature }}</td><td>{{ item.weight_kg|default:"—" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if surgical_cases %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Operating theatre cases</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in surgical_cases %}
+    <a class="list-group-item list-group-item-action" href="{% url 'surgical_case_detail' item.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ item.procedure_name }}</strong><span>{{ item.status }}</span></div>
+      <div class="small text-muted">{{ item.planned_start|date:"d M Y H:i" }} · {{ item.theatre.name }} · {{ item.surgeon }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="card-footer small text-muted">Scheduling and staff checklist records only; not a surgical decision-support system.</div>
+</section>
+{% endif %}
+
+{% if nursing_observations %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Nursing observations</h2></div>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Recorded</th><th>Admission</th><th>Temperature °C</th><th>Pulse</th><th>Resp. rate</th><th>BP</th><th>SpO₂ %</th><th>Pain</th><th>Recorded by</th></tr></thead>
+    <tbody>{% for item in nursing_observations %}<tr>
+      <td>{{ item.recorded_at|date:"d M Y H:i" }}</td><td><a href="{% url 'admission_detail' item.admission_id %}">#{{ item.admission_id }}</a></td>
+      <td>{{ item.temperature_c|default_if_none:"—" }}</td><td>{{ item.heart_rate_bpm|default_if_none:"—" }}</td><td>{{ item.respiratory_rate_bpm|default_if_none:"—" }}</td>
+      <td>{% if item.systolic_bp_mmhg and item.diastolic_bp_mmhg %}{{ item.systolic_bp_mmhg }}/{{ item.diastolic_bp_mmhg }}{% else %}—{% endif %}</td>
+      <td>{{ item.oxygen_saturation_percent|default_if_none:"—" }}</td><td>{{ item.pain_score|default_if_none:"—" }}</td><td>{{ item.recorded_by }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="card-footer small text-muted">Manual entries only. This chart does not interpret measurements or provide clinical alerts.</div>
+</section>
+{% endif %}
+
+{% if lab_orders %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Laboratory orders</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in lab_orders %}<a class="list-group-item list-group-item-action" href="{% url 'lab_order_detail' item.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>Lab order #{{ item.pk }}</strong><span>{{ item.status }}</span></div>
+      <div class="small text-muted">{{ item.ordered_at|date:"d M Y H:i" }} · {{ item.ordering_doctor }}</div>
+      <div class="small">{% for line in item.items.all %}{{ line.test.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    </a>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if emergency_visits %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Emergency department visits</h2></div>
+  <div class="list-group list-group-flush">
+    {% for visit in emergency_visits %}
+    <a class="list-group-item list-group-item-action" href="{% url 'emergency_visit_detail' visit.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ visit.visit_number }}</strong><span>{{ visit.status }}</span></div>
+      <div class="small text-muted">{{ visit.arrival_at|date:"d M Y H:i" }} · {{ visit.arrival_mode }}</div>
+      {% with triage=visit.triage_assessments.first %}{% if triage %}<div class="small">Staff-entered triage: {{ triage.acuity }}</div>{% endif %}{% endwith %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if imaging_orders %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Radiology and imaging orders</h2></div>
+  <div class="list-group list-group-flush">
+    {% for item in imaging_orders %}
+    <a class="list-group-item list-group-item-action" href="{% url 'imaging_order_detail' item.pk %}">
+      <div class="d-flex justify-content-between gap-2"><strong>{{ item.accession_number }} · {{ item.procedure_name }}</strong><span>{{ item.status }}</span></div>
+      <div class="small text-muted">{{ item.modality }} · {{ item.body_site }} · {{ item.requested_at|date:"d M Y H:i" }}</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if invoices %}
+<section class="card mb-3">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Invoices and receipts</h2></div>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Invoice</th><th>Issued</th><th>Amount</th><th>Payments received</th><th>Status</th></tr></thead>
+    <tbody>{% for item in invoices %}<tr>
+      <td><a href="{% url 'invoice_detail' item.pk %}">#{{ item.pk }}</a></td><td>{{ item.date_issued|date:"d M Y" }}</td>
+      <td>{{ item.total_amount }}</td><td>{{ item.payments.all|length }}</td><td>{% if item.is_paid %}Paid{% else %}Outstanding{% endif %}</td>
+    </tr>
+    <tr><td colspan="5" class="small text-muted">
+      {% for line in item.items.all %}
+        <span class="me-3">{{ line.description }} · {{ line.cost }}</span>
+      {% empty %}
+        No invoice lines recorded.
+      {% endfor %}
+    </td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% endblock %}

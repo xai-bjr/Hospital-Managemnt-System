@@ -1,0 +1,9 @@
+{% extends 'patients/base.html' %}
+{% block title %}Record ICU flowsheet entry | HIMS{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-8"><div class="mb-4"><a href="{% url 'icu_admission_detail' admission.pk %}" class="text-decoration-none">← Back to ICU flowsheet</a><h1 class="h3 mt-2">Record ICU flowsheet entry</h1><p class="text-muted mb-0">Admission #{{ admission.pk }} · {{ admission.patient.health_id }} · {{ admission.ward.name }} / {{ admission.bed.bed_number }}</p></div>
+<div class="alert alert-warning">Enter the observed or documented item and its unit. This form does not interpret values or determine clinical actions.</div>
+<form method="post" class="card card-body">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form %}<div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}
+<button class="btn btn-primary">Save flowsheet entry</button></form></div></div>
+{% endblock %}

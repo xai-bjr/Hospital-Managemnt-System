@@ -1,0 +1,7 @@
+{% extends 'patients/base.html' %}
+{% block title %}{{ title }} | HIMS{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-8"><div class="mb-4"><a href="{% url 'blood_bank_request_detail' allocation.request_id %}" class="text-decoration-none">← Blood request</a><h1 class="h3 mt-2">{{ title }}</h1><p class="text-muted mb-0">Unit {{ allocation.unit.unit_number }} · Patient {{ allocation.request.patient.health_id }}</p></div>
+<div class="alert alert-danger">Staff-entered attestation only. The software does not calculate ABO/Rh compatibility. Follow approved laboratory and bedside procedures.</div>
+<form method="post" class="card card-body">{% csrf_token %}{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}{% for field in form %}<div class="mb-3">{% if field.field.widget.input_type == "checkbox" %}<div class="form-check">{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>{% endfor %}<button class="btn btn-primary">{{ submit }}</button></form></div></div>
+{% endblock %}

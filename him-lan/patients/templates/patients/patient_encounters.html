@@ -1,0 +1,10 @@
+{% extends 'patients/base.html' %}
+{% block title %}Encounter history | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4"><a class="text-decoration-none" href="{% url 'patient_list' %}">← Patient directory</a><h1 class="h3 mt-2 mb-1">Clinical encounter history</h1><p class="text-muted mb-0">{{ patient.first_name }} {{ patient.last_name }} · {{ patient.health_id }}</p></div>
+<div class="alert alert-warning">Access to clinical notes should be limited to staff with a legitimate care or administrative purpose. Synthetic data only.</div>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>Date</th><th>Doctor</th><th>Status</th><th>Assessment</th><th>Record</th></tr></thead>
+<tbody>{% for encounter in encounters %}<tr><td>{{ encounter.created_at|date:"d M Y H:i" }}</td><td>Dr. {{ encounter.doctor.first_name }} {{ encounter.doctor.last_name }}</td><td>{{ encounter.get_status_display }}</td><td>{{ encounter.assessment|truncatechars:90|default:"Draft / not entered" }}</td><td>{% if perms.patients.change_clinicalencounter %}<a class="btn btn-sm btn-outline-primary" href="{% url 'encounter_edit' encounter.pk %}">Open</a>{% else %}<span class="text-muted small">View-only listing</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted py-5">No encounter records found.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

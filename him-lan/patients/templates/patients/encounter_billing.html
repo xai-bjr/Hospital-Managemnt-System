@@ -1,0 +1,86 @@
+{% extends 'patients/base.html' %}
+{% block title %}Encounter billing | HIMS{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <a class="text-decoration-none" href="{% url 'billing_dashboard' %}">← Billing workspace</a>
+  <h1 class="h3 mt-2 mb-1">Encounter charges</h1>
+  <p class="text-muted mb-0">{{ encounter.patient.first_name }} {{ encounter.patient.last_name }} · {{ encounter.patient.health_id }} · Dr. {{ encounter.doctor.first_name }} {{ encounter.doctor.last_name }}</p>
+  <p class="small text-muted mb-0">Encounter #{{ encounter.pk }} · {{ encounter.created_at|date:"d M Y H:i" }}</p>
+</div>
+<div class="alert alert-warning">Billing workspace only. Clinical note content is not shown here. Use synthetic data; this system is not approved for real patient billing.</div>
+{% if invoice %}
+  <div class="alert alert-success d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>Invoice #{{ invoice.pk }} has been generated. Charges on this invoice are locked.</span>
+    <a class="btn btn-sm btn-outline-success" href="{% url 'invoice_detail' invoice.pk %}">Open invoice</a>
+  </div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <section class="card">
+      <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Charge lines</h2></div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light"><tr><th>Service</th><th>Qty</th><th>Unit price</th><th>Line total</th><th>Status</th>{% if can_void_charge %}<th>Void reason</th>{% endif %}</tr></thead>
+          <tbody>
+          {% for charge in charges %}
+            <tr>
+              <td><strong>{{ charge.description }}</strong><div class="small text-muted">{{ charge.billing_item.item_code }}</div></td>
+              <td>{{ charge.quantity }}</td>
+              <td>{{ charge.unit_price }} {{ charge.currency_code }}</td>
+              <td>{{ charge.line_total }} {{ charge.currency_code }}</td>
+              <td>{{ charge.get_status_display }}</td>
+              {% if can_void_charge %}
+                <td>
+                  {% if charge.status == "Posted" %}
+                    <form method="post" action="{% url 'encounter_charge_void' charge.pk %}" class="d-flex gap-1">
+                      {% csrf_token %}
+                      <input class="form-control form-control-sm" name="reason" maxlength="500" required placeholder="Reason">
+                      <button class="btn btn-sm btn-outline-danger" type="submit">Void</button>
+                    </form>
+                  {% else %}<span class="text-muted small">—</span>{% endif %}
+                </td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-5">No charge lines have been added.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if charges %}
+        <div class="card-footer text-end"><strong>Posted subtotal:</strong>
+          {% for currency,total in charge_totals.items %}{{ total }} {{ currency }}{% if not forloop.last %} · {% endif %}{% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+  <div class="col-xl-4">
+    {% if can_add_charge %}
+      <section class="card mb-3">
+        <div class="card-header bg-white py-3"><h2 class="h5 mb-0">Add a service</h2></div>
+        <div class="card-body">
+          <form method="post" action="{% url 'encounter_charge_add' encounter.pk %}">
+            {% csrf_token %}
+            {% for field in form %}
+              <div class="mb-3"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+            {% endfor %}
+            <button class="btn btn-primary w-100" type="submit">Add charge</button>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+    {% if can_generate_invoice and charges %}
+      <section class="card">
+        <div class="card-body">
+          <h2 class="h5">Generate invoice</h2>
+          <p class="small text-muted">Creates an immutable invoice snapshot from all posted charges. Voided charges are excluded.</p>
+          <form method="post" action="{% url 'encounter_invoice_generate' encounter.pk %}">
+            {% csrf_token %}
+            <button class="btn btn-success w-100" type="submit">Generate invoice</button>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

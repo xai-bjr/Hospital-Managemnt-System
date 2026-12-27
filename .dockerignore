@@ -16,3 +16,6 @@ staticfiles
 .ruff_cache
 .coverage
 htmlcov
+
+# Production credentials and TLS material
+secrets/

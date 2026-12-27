@@ -1,0 +1,41 @@
+{% extends 'patients/base.html' %}
+{% block title %}Nursing station | HIMS{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 mb-1">Nursing station</h1>
+    <p class="text-muted mb-0">Current inpatient admissions and their manually recorded observation histories.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="{% url 'admission_list' %}">Admissions &amp; beds</a>
+</div>
+<div class="alert alert-warning">
+  This workspace records measurements entered by staff. It does not interpret readings, generate risk scores, issue clinical alerts or recommend treatment.
+</div>
+<section class="card">
+  <div class="card-header bg-white"><h2 class="h5 mb-0">Active inpatient admissions</h2></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Patient</th><th>Ward / bed</th><th>Attending doctor</th><th>Admitted</th><th>Latest observation</th><th></th></tr></thead>
+      <tbody>
+      {% for admission in admissions %}
+        <tr>
+          <td><strong>{{ admission.patient.first_name }} {{ admission.patient.last_name }}</strong><div class="small text-muted">{{ admission.patient.health_id }}</div></td>
+          <td>{{ admission.ward.name }} / {{ admission.bed.bed_number }}</td>
+          <td>{{ admission.attending_doctor|default:"Not assigned" }}</td>
+          <td class="text-nowrap">{{ admission.admitted_at|date:"d M Y H:i" }}</td>
+          <td>{% with latest=admission.nursing_observations.all.0 %}{% if latest %}{{ latest.recorded_at|date:"d M H:i" }}{% else %}<span class="text-muted">None recorded</span>{% endif %}{% endwith %}</td>
+          <td class="text-nowrap">
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'admission_detail' admission.pk %}">Open record</a>
+            {% if perms.patients.add_nursingobservation %}
+              <a class="btn btn-sm btn-primary" href="{% url 'nursing_observation_add' admission.pk %}">Record</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-5">There are no active inpatient admissions.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

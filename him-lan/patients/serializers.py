@@ -2,6 +2,10 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
+from .appointment_services import save_appointment
+from .appointment_utils import find_appointment_conflict
+from .facility_access import user_can_assign_patient_scope
+
 from .models import (
     Admission, AdmissionTransfer, Appointment, Bed, Department, Doctor,
     Invoice, InvoiceItem, Patient, VitalSign, Ward,
@@ -13,7 +17,7 @@ class PatientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
         fields = (
-            "health_id", "first_name", "last_name", "date_of_birth", "gender",
+            "health_id", "branch", "department", "first_name", "last_name", "date_of_birth", "gender",
             "blood_group", "contact_number", "emergency_contact", "address",
             "insurance_provider", "insurance_policy_number", "allergies",
             "assigned_bed", "admission_date", "is_active",
@@ -27,6 +31,17 @@ class PatientSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        branch = attrs.get("branch", getattr(self.instance, "branch", None))
+        department = attrs.get("department", getattr(self.instance, "department", None))
+        if department and branch and department.branch_id != branch.pk:
+            raise serializers.ValidationError({
+                "department": "Choose a department from the selected branch."
+            })
+        request = self.context.get("request")
+        if request and not user_can_assign_patient_scope(request.user, branch, department):
+            raise serializers.ValidationError({
+                "branch": "You may only register a patient inside your assigned branch or department."
+            })
         first_name = attrs.get("first_name", getattr(self.instance, "first_name", ""))
         last_name = attrs.get("last_name", getattr(self.instance, "last_name", ""))
         dob = attrs.get("date_of_birth", getattr(self.instance, "date_of_birth", None))
@@ -50,7 +65,7 @@ class PatientSerializer(serializers.ModelSerializer):
 class AppointmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
-        fields = ("id", "patient", "doctor", "appointment_date", "status", "reason")
+        fields = ("id", "patient", "doctor", "appointment_date", "duration_minutes", "status", "reason")
         read_only_fields = ("id",)
 
     def validate(self, attrs):
@@ -72,19 +87,45 @@ class AppointmentSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 "doctor": "This doctor is not marked available."
             })
+        duration_minutes = attrs.get(
+            "duration_minutes",
+            getattr(self.instance, "duration_minutes", 30),
+        )
         if doctor and appointment_date and status == Appointment.Status.SCHEDULED:
-            conflicts = Appointment.objects.filter(
-                doctor=doctor,
-                appointment_date=appointment_date,
-                status=Appointment.Status.SCHEDULED,
+            conflict = find_appointment_conflict(
+                doctor_id=doctor.pk,
+                starts_at=appointment_date,
+                duration_minutes=duration_minutes,
+                exclude_pk=self.instance.pk if self.instance else None,
             )
-            if self.instance:
-                conflicts = conflicts.exclude(pk=self.instance.pk)
-            if conflicts.exists():
+            if conflict:
                 raise serializers.ValidationError({
-                    "appointment_date": "This doctor already has a scheduled appointment at that time."
+                    "appointment_date": (
+                        f"This slot overlaps appointment #{conflict.pk}; "
+                        "choose a time after the existing appointment ends."
+                    )
                 })
         return attrs
+
+    def create(self, validated_data):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        try:
+            return save_appointment(appointment=Appointment(**validated_data))
+        except DjangoValidationError as exc:
+            detail = getattr(exc, "message_dict", {"detail": exc.messages})
+            raise serializers.ValidationError(detail) from exc
+
+    def update(self, instance, validated_data):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        try:
+            return save_appointment(appointment=instance)
+        except DjangoValidationError as exc:
+            detail = getattr(exc, "message_dict", {"detail": exc.messages})
+            raise serializers.ValidationError(detail) from exc
 
 
 
